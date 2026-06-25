@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>딥다이브 · Retrofit은 왜 스레드 변경이 필요 없나 — 안드로이드 학습 정리</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+<style>
+.why{border-left:3px solid var(--purple-600);background:var(--purple-50);border-radius:0 10px 10px 0;padding:13px 16px;margin:16px 0;font-size:14.5px;line-height:1.75;color:var(--ink)}
+.why .wl{font-family:var(--mono);font-size:11px;font-weight:600;letter-spacing:.05em;color:var(--purple-600);display:block;margin-bottom:6px}
+.mm{border:1px solid var(--teal-600);background:var(--teal-50);border-radius:12px;padding:15px 18px;margin:18px 0;color:var(--teal-900);line-height:1.7}
+.mm .ml{font-family:var(--mono);font-size:11px;font-weight:600;letter-spacing:.05em;color:var(--teal-600);display:block;margin-bottom:7px}
+.mm b{color:var(--teal-900)}
+details.reveal{border:1px solid var(--border);border-radius:11px;background:var(--surface);margin:11px 0;overflow:hidden}
+details.reveal summary{cursor:pointer;list-style:none;padding:13px 16px;font-size:14px;font-weight:500;color:var(--ink);display:flex;gap:10px;align-items:baseline}
+details.reveal summary::-webkit-details-marker{display:none}
+details.reveal summary .qm{font-family:var(--mono);font-size:12px;font-weight:600;color:var(--purple-600);flex:none}
+details.reveal summary .hint{margin-left:auto;font-size:11px;color:var(--faint);font-weight:400}
+details.reveal[open] summary{border-bottom:1px solid var(--border)}
+details.reveal[open] summary .hint{display:none}
+details.reveal .ans{padding:13px 16px 15px 42px;font-size:14px;color:var(--muted);line-height:1.7}
+details.reveal .ans strong{color:var(--ink);font-weight:500}
+.bridge{font-size:13.5px;color:var(--faint);font-style:italic;margin:18px 0 2px;padding-left:14px;border-left:2px solid var(--border)}
+.recall{font-size:13px;color:var(--muted);background:var(--code-bg);border-radius:9px;padding:11px 14px;margin:14px 0;line-height:1.65}
+.recall b{color:var(--ink);font-weight:500}
+.fix{border:1px solid var(--coral-600);background:var(--coral-50,#FBE7DD);border-radius:10px;padding:11px 14px;margin:12px 0;font-size:13.5px;line-height:1.65;color:var(--ink)}
+.fix .ft{font-family:var(--mono);font-size:11px;font-weight:600;letter-spacing:.04em;color:var(--coral-600);display:block;margin-bottom:5px}
+</style>
+</head>
+<body>
+<aside class="sidenav"><a class="brand" href="index.html">안드로이드 학습 정리<span>ANDROID STUDY</span></a><nav class="sidenav-main"><a href="index.html">개요</a><div class="navcat">메모리</div><a class="sub" href="part1-memory.html">메모리 & 수명</a><div class="navcat">코루틴</div><a class="sub" href="part2-coroutine.html">코루틴 · 동시성</a><a class="sub" href="part3-flow.html">Flow · 상태</a><a class="sub" href="part4-qa.html">Q&amp;A</a><a class="sub cur" href="deep.html">딥다이브</a><div class="navcat">Compose</div><a class="sub" href="part5-compose.html">Compose · 선언형 UI</a><a class="sub" href="compose-qa.html">Q&amp;A</a><a class="sub" href="deep-compose.html">딥다이브</a></nav><nav class="toc"><div class="toc-title">이 페이지</div><ol id="toc"></ol></nav></aside><div class="page"><header class="hero">
+<p class="eyebrow">Deep Dive · ★ 요청 주제</p>
+<h1>Retrofit은 왜 스레드 변경이 필요 없나</h1>
+<p class="lede">네트워크는 무거운데, 왜 <code class="inl">api.getUser()</code>는 메인 스레드에서 그냥 불러도 화면이 안 멈출까요? <code class="inl">withContext(Dispatchers.IO)</code>를 안 붙여도 되는 이유를 — 앞의 <a class="ref" href="deep-continuation.html">Continuation</a> 이야기와 곧장 이어서 — 풀어볼게요.</p>
+<div class="ovr"><div class="ovr-top"><b>이해 진행률</b><span id="ovrcount">0 / 0 섹션</span></div><div class="bar"><i id="ovrbar"></i></div></div>
+</header>
+<div class="wrap">
+<main>
+
+<section id="rf-start" class="sec">
+  <div class="sec-head"><span class="num">01</span><h2>출발점 — 보통은 IO로 옮긴다</h2></div>
+  <p class="lead">먼저 평소의 규칙을 떠올려요. <strong>오래 걸리거나 스레드를 막는 작업</strong>을 메인 스레드에서 하면 화면이 얼어요(앞 딥다이브의 그 문제). 그래서 그런 작업은 <code class="inl">withContext(Dispatchers.IO)</code>로 잠깐 다른 스레드로 옮겼다 와요.</p>
+  <pre class="snippet">viewModelScope.launch {                 <span class="cm">// Main</span>
+    val data = withContext(Dispatchers.IO) {
+        legacyBlockingRead()             <span class="cm">// 막는 작업이라 IO로 빼냄</span>
+    }
+    _state.value = data                  <span class="cm">// 자동으로 다시 Main</span>
+}</pre>
+  <div class="recall"><b>되짚기.</b> "막는 작업은 메인에서 빼라" — 그래서 <code class="inl">withContext(IO)</code>는 거의 반사적으로 붙이는 습관이 돼요. 그런데…</div>
+</section>
+
+<section id="rf-question" class="sec">
+  <div class="sec-head"><span class="num">02</span><h2>의문 — Retrofit은 왜 안 빼도 되지?</h2></div>
+  <p class="lead">그런데 Retrofit의 <code class="inl">suspend</code> 함수는 <strong>메인에서 그냥 불러도</strong> 화면이 안 멈춰요. <code class="inl">withContext(IO)</code> 없이도요.</p>
+  <pre class="snippet">viewModelScope.launch {        <span class="cm">// Main</span>
+    val user = api.getUser(id)  <span class="cm">// Retrofit suspend — IO로 안 감쌌는데 메인이 안 막힘?!</span>
+    _state.value = user         <span class="cm">// 그대로 Main에서 이어짐</span>
+}</pre>
+  <div class="why"><span class="wl">질문</span>네트워크는 분명 오래 걸리는 작업인데, 왜 이건 메인 스레드를 안 막을까? <code class="inl">withContext(IO)</code>를 붙여야 하는 작업과 안 붙여도 되는 작업의 <strong>차이는 뭘까?</strong></p></div>
+</section>
+
+<section id="rf-core" class="sec">
+  <div class="sec-head"><span class="num">03</span><h2>핵심 — "막는 것"과 "중단하는 것"은 다르다</h2></div>
+  <p class="lead">열쇠는 한 단어예요. 01번의 <code class="inl">legacyBlockingRead()</code>는 스레드를 <strong>막아요(block)</strong>. Retrofit의 <code class="inl">getUser()</code>는 스레드를 <strong>중단해요(suspend)</strong>. 둘은 완전히 달라요.</p>
+  <p><strong>막는다</strong>는 건 그 스레드가 결과 나올 때까지 붙잡힌 채 아무 일도 못 한다는 뜻이에요(메인이면 화면이 언다). <strong>중단한다</strong>는 건 — 앞 딥다이브에서 본 그대로 — 상태를 Continuation에 저장하고 <strong>스레드를 풀어준다</strong>는 뜻이에요. 풀려난 메인 스레드는 그동안 입력·그리기를 계속하죠.</p>
+  <div class="card-svg">
+    <svg viewBox="0 0 680 250" role="img" aria-label="메인은 suspend로 풀려나고, 실제 네트워크는 OkHttp 풀이 한다">
+      <defs><marker id="rf" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+      <g class="c-purple"><rect x="40" y="40" width="200" height="56" rx="9" stroke-width="0.5"/><text class="th" x="140" y="64" text-anchor="middle">Main 스레드</text><text class="ts" x="140" y="82" text-anchor="middle">api.getUser() 호출</text></g>
+      <g class="c-blue"><rect x="440" y="40" width="200" height="56" rx="9" stroke-width="0.5"/><text class="th" x="540" y="64" text-anchor="middle">OkHttp 자체 풀</text><text class="ts" x="540" y="82" text-anchor="middle">네트워크 요청·대기</text></g>
+      <line x1="240" y1="58" x2="438" y2="58" class="arr" marker-end="url(#rf)" stroke="#888780"/>
+      <text class="ts" x="339" y="48" text-anchor="middle">요청을 OkHttp에 위임 (enqueue)</text>
+      <g class="c-gray"><rect x="40" y="150" width="200" height="56" rx="9" stroke-width="0.5"/><text class="th" x="140" y="174" text-anchor="middle">Main 스레드</text><text class="ts" x="140" y="192" text-anchor="middle">풀려나 다른 일 (화면 OK)</text></g>
+      <line x1="140" y1="96" x2="140" y2="148" class="arr" marker-end="url(#rf)" stroke="#888780"/>
+      <text class="ts" x="150" y="126" text-anchor="start">중단(suspend)</text>
+      <g class="c-teal"><rect x="440" y="150" width="200" height="56" rx="9" stroke-width="0.5"/><text class="th" x="540" y="174" text-anchor="middle">Main 스레드</text><text class="ts" x="540" y="192" text-anchor="middle">resume — 결과 이어 처리</text></g>
+      <line x1="540" y1="96" x2="540" y2="148" class="arr" marker-end="url(#rf)" stroke="#1D9E75"/>
+      <text class="ts" x="550" y="126" text-anchor="start">응답 → resume</text>
+    </svg>
+    <p class="cap">메인은 요청을 OkHttp에 맡기고 곧바로 풀려나요(중단). 실제 네트워크 대기는 <strong>OkHttp 자체 스레드 풀</strong>이 하고, 응답이 오면 메인에서 이어 실행돼요.</p>
+  </div>
+  <p>그래서 답은 이거예요. <strong>Retrofit은 코루틴 친화적이라, 실제 블로킹 네트워크 작업을 자기(OkHttp) 스레드 풀로 알아서 옮기고, 네 코루틴은 그동안 그냥 중단</strong>돼요. 메인 스레드는 막히는 게 아니라 풀려나니, 우리가 따로 <code class="inl">withContext(IO)</code>로 옮길 게 없는 거죠.</p>
+</section>
+
+<section id="rf-inside" class="sec">
+  <div class="sec-head"><span class="num">04</span><h2>안을 보면 — Continuation 그대로다</h2></div>
+  <p class="lead">"알아서 옮긴다"가 마법처럼 들리지만, 실제로는 앞 딥다이브의 <strong>Continuation 메커니즘 그 자체</strong>예요. 단계로 보면:</p>
+  <ol style="font-size:14.5px;line-height:1.95;color:var(--muted);padding-left:20px">
+    <li>네가 <code class="inl">api.getUser()</code>를 부르면, Retrofit은 <code class="inl">suspendCancellableCoroutine</code>으로 <strong>너의 Continuation을 건네받아 쥐어둬요.</strong></li>
+    <li>실제 요청은 OkHttp의 <strong>비동기 <code class="inl">enqueue</code></strong>로 OkHttp 자체 스레드 풀에 맡겨요. 네 스레드(메인)에선 블로킹을 안 하고 그냥 <code class="inl">COROUTINE_SUSPENDED</code>를 반환 → 메인이 풀려나요.</li>
+    <li>응답 콜백이 도착하면, 그때 OkHttp가 <code class="inl">continuation.resume(응답)</code>을 호출해요.</li>
+    <li>디스패처가 (네 코루틴의 컨텍스트가 Main이면) 메인으로 돌아가 저장된 위치부터 이어 실행. <code class="inl">user</code>가 채워지고 다음 줄로.</li>
+  </ol>
+  <pre class="snippet"><span class="cm">// Retrofit이 내부에서 하는 일 (개념적으로)</span>
+suspend fun getUser(id): User = suspendCancellableCoroutine { cont -&gt;
+    okhttp.newCall(req).enqueue(object : Callback {   <span class="cm">// OkHttp 풀에서 비동기 실행</span>
+        override fun onResponse(call, res) { cont.resume(res.toUser()) }  <span class="cm">// 깨우기</span>
+        override fun onFailure(call, e)    { cont.resumeWithException(e) }
+    })
+    <span class="cm">// 여기서 메인은 COROUTINE_SUSPENDED 받고 풀려남</span>
+}</pre>
+  <div class="why"><span class="wl">연결</span>앞 딥다이브에서 "깨워줄 누군가가 Continuation을 쥐고 있다가 resume한다"고 했죠 — 여기서 그 <strong>"누군가"가 바로 OkHttp의 응답 콜백</strong>이에요. Retrofit은 그 콜백을 resume에 연결해주는 다리일 뿐이에요.</p></div>
+</section>
+
+<section id="rf-redundant" class="sec">
+  <div class="sec-head"><span class="num">05</span><h2>그래서 withContext(IO)는 중복</h2></div>
+  <p class="lead">이미 OkHttp가 자기 풀로 오프로드하는데, 거기에 또 <code class="inl">withContext(Dispatchers.IO)</code>를 씌우면 어떻게 될까요?</p>
+  <pre class="snippet"><span class="cm">// 군더더기 — 불필요한 디스패치 한 번 추가</span>
+val user = withContext(Dispatchers.IO) { api.getUser(id) }
+
+<span class="cm">// 충분 — 어차피 OkHttp 풀에서 돌고 메인은 안 막힘</span>
+val user = api.getUser(id)</pre>
+  <div class="fix"><span class="ft">바로잡음 · 흔한 표현</span>"Retrofit이 <strong>IO 디스패처로</strong> 동작해서 괜찮다"는 말은 부정확해요. 옮기는 주체는 코틀린의 <code class="inl">Dispatchers.IO</code>가 아니라 <strong>OkHttp 자신의 스레드 풀(Dispatcher/Executor)</strong>이에요. 그래서 우리가 <code class="inl">withContext(IO)</code>를 더해도 네트워크가 더 빨라지지 않고, 메인↔IO 스레드를 한 번 더 오가는 <strong>불필요한 디스패치</strong>만 생겨요(틀린 코드는 아니지만 군더더기).</div>
+</section>
+
+<section id="rf-exception" class="sec">
+  <div class="sec-head"><span class="num">06</span><h2>단, 직접 짠 블로킹은 다르다</h2></div>
+  <p class="lead">그럼 "<code class="inl">withContext(IO)</code>는 이제 안 써도 되네?" — 아니에요. 기준은 <strong>"누가 오프로드를 책임지나"</strong>예요.</p>
+  <table class="tbl"><thead><tr><th>작업</th><th>누가 IO로 옮기나</th><th>나는?</th></tr></thead><tbody>
+  <tr><td>Retrofit <code class="inl">suspend</code> 호출</td><td>OkHttp 풀 (자동)</td><td>그냥 호출</td></tr>
+  <tr><td>Room <code class="inl">suspend</code>/<code class="inl">Flow</code> DAO</td><td>Room query executor (자동)</td><td>그냥 호출</td></tr>
+  <tr><td>옛 동기 API · 큰 파일 직접 읽기</td><td>아무도 안 옮김</td><td><strong><code class="inl">withContext(IO)</code></strong></td></tr>
+  <tr><td>무거운 연산 · <code class="inl">BitmapFactory</code> 디코딩</td><td>아무도 안 옮김</td><td><strong><code class="inl">withContext(Default)</code></strong></td></tr>
+  </tbody></table>
+  <p><strong>코루틴 친화적 라이브러리</strong>(Retrofit·Room 등)는 IO를 스스로 오프로드하니 그냥 호출하면 되고, <strong>네가 직접 짠 블로킹 코드</strong>는 아무도 안 옮겨주니 네가 <code class="inl">withContext</code>로 빼내야 해요.</p>
+  <details class="reveal">
+    <summary><span class="qm">확인</span><span>그럼 <code class="inl">withContext(IO)</code>로 Retrofit을 감싸면 <strong>틀린</strong> 코드일까?</span><span class="hint">눌러서 확인</span></summary>
+    <div class="ans">틀린 건 아니에요 — 결과도 같고 버그도 없어요. 다만 <strong>의미 없는 중복</strong>이라 메인↔IO 디스패치만 한 번 더 생겨요. 그래서 "동작은 하지만 군더더기"인 코드예요. 의도를 아는 사람이 보면 "이건 왜 감쌌지?" 하고 갸웃하게 되죠.</div>
+  </details>
+</section>
+
+<section id="rf-recap" class="sec">
+  <div class="sec-head"><span class="num">07</span><h2>한 장으로 — 머릿속에 남길 그림</h2></div>
+  <ol style="font-size:14.5px;line-height:1.9;color:var(--muted);padding-left:20px">
+    <li>화면이 어는 건 메인 스레드를 <strong>막을 때(block)</strong>지, <strong>중단할 때(suspend)</strong>가 아니다.</li>
+    <li>Retrofit의 <code class="inl">suspend</code> 함수는 실제 네트워크를 <strong>OkHttp 자체 풀</strong>에 맡기고, 메인은 그냥 중단돼 풀려난다.</li>
+    <li>안을 보면 <code class="inl">suspendCancellableCoroutine</code> + OkHttp <code class="inl">enqueue</code> + 콜백의 <code class="inl">resume</code> — 앞 딥다이브의 Continuation 그대로다.</li>
+    <li>그래서 <code class="inl">withContext(IO)</code>는 중복(불필요한 디스패치). 옮기는 건 <code class="inl">Dispatchers.IO</code>가 아니라 OkHttp 풀이다.</li>
+    <li>기준: <strong>코루틴 친화 라이브러리(Retrofit·Room)는 그냥 호출, 직접 짠 블로킹은 직접 <code class="inl">withContext</code></strong>.</li>
+  </ol>
+  <div class="mm"><span class="ml">최종 멘탈 모델</span><b>"withContext(IO)는 막는 일을 메인에서 빼낼 때 쓰는 것"</b>이다. Retrofit은 애초에 메인을 막지 않고 <b>중단</b>시키며 자기 풀로 일을 빼가니, 내가 더 빼낼 게 없다. 즉 — <b>이미 누가 빼주는 일을 또 빼지 마라.</b></div>
+  <p class="bridge">관련: <a class="ref" href="deep-continuation.html">→ 딥다이브 Continuation(중단·재개 메커니즘)</a> <a class="ref" href="part2-coroutine.html#s14">→ 2부 04 디스패처</a></p>
+</section>
+
+</main>
+</div>
+<footer>안드로이드 학습 정리 · 딥다이브 · 이해 완료 표시는 브라우저에 저장됩니다.</footer>
+<script>window.PAGE_SECS=[
+{id:'rf-start',num:'01',t:'출발점 — IO로 옮긴다',g:'딥다이브 · Retrofit'},
+{id:'rf-question',num:'02',t:'의문 — 왜 안 빼도 되지'},
+{id:'rf-core',num:'03',t:'막는 것 vs 중단하는 것'},
+{id:'rf-inside',num:'04',t:'안을 보면 Continuation'},
+{id:'rf-redundant',num:'05',t:'withContext(IO)는 중복'},
+{id:'rf-exception',num:'06',t:'직접 짠 블로킹은 예외'},
+{id:'rf-recap',num:'07',t:'한 장으로 정리'}
+];window.DONE_KEY="android-study-deep-v1";window.HAS_FAQ=false;</script>
+<script src="app.js"></script>
+</div>
+</body>
+</html>

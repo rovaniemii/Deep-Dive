@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>핵심 Q&amp;A — 안드로이드 학습 정리</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<aside class="sidenav"><a class="brand" href="index.html">안드로이드 학습 정리<span>ANDROID STUDY</span></a><nav class="sidenav-main"><a href="index.html">개요</a><div class="navcat">메모리</div><a class="sub" href="part1-memory.html">메모리 & 수명</a><div class="navcat">코루틴</div><a class="sub" href="part2-coroutine.html">코루틴 · 동시성</a><a class="sub" href="part3-flow.html">Flow · 상태</a><a class="sub cur" href="part4-qa.html">Q&amp;A</a><a class="sub" href="deep.html">딥다이브</a><div class="navcat">Compose</div><a class="sub" href="part5-compose.html">Compose · 선언형 UI</a><a class="sub" href="compose-qa.html">Q&amp;A</a><a class="sub" href="deep-compose.html">딥다이브</a></nav><nav class="toc"><div class="toc-title">이 페이지</div><ol id="toc"></ol></nav></aside><div class="page"><header class="hero">
+<p class="eyebrow">Part 4 · 핵심 Q&amp;A</p>
+<h1>코루틴 · Flow 핵심 Q&amp;A</h1>
+<p class="lede">코루틴·Continuation·suspend부터 Context·Scope·예외·Job, Flow·StateFlow·백프레셔·Rx까지 — 질문에 바로 답하는 형태로 압축한 정리예요. 더 깊은 설명은 각 카드의 <span style="font-family:var(--mono);font-size:11px;color:var(--teal-900);background:var(--teal-50);border-radius:5px;padding:1px 6px">→ 링크</span>로 2·3부 본문에 이어져요. 붉은 칸은 원래 노트에서 <strong>바로잡은 부분</strong>이에요.</p>
+<div class="ovr"><div class="ovr-top"><b>이해 진행률</b><span id="ovrcount">0 / 0 섹션</span></div><div class="bar"><i id="ovrbar"></i></div></div>
+</header>
+<div class="wrap">
+<main>
+
+<!-- ===================== 코루틴 기초 ===================== -->
+<section id="qa-coroutine" class="sec">
+  <div class="sec-head"><span class="num">01</span><h2>코루틴이란?</h2></div>
+  <p class="def"><strong>정의 →</strong> 스레드 위에서 실행되지만 스레드와 1:1로 묶이지 않는, <strong>중단(suspend)·재개(resume)가 가능한 비동기 작업 단위</strong>예요. 스레드를 차단하지 않고(논블로킹) 동시 작업을 가볍게 처리해요.</p>
+  <dl class="deflist">
+    <dt>핵심</dt><dd>중단 시 스레드를 붙잡지 않아 <strong>적은 스레드로 많은 동시 작업</strong>을 태울 수 있고, 코루틴 하나가 OS 자원이 아니라 <strong>객체 하나</strong>라 가벼워요.</dd>
+    <dt>쓰는 이유</dt><dd>콜백 지옥을 피해 순차적 스타일의 가독성 좋은 비동기 코드를 쓰고, UI 스레드 블로킹 없이 I/O·네트워크·연산을 처리하며, 구조적 동시성으로 수명까지 제어하려고요.</dd>
+    <dt>내부 동작</dt><dd><code class="inl">suspend</code> 지점에서 실행 상태를 <code class="inl">Continuation</code> 객체에 저장하고, 스레드는 반환됐다가 나중에 (다른 스레드일 수도 있는 곳에서) 재개돼요.</dd>
+  </dl>
+  <div class="pc">
+    <div class="col pro"><span class="lbl">장점</span><ul><li>경량 — 메모리 비용 적음</li><li><code class="inl">suspend</code>로 순차적 스타일 비동기 코드</li><li><code class="inl">viewModelScope</code>·<code class="inl">lifecycleScope</code>로 수명 안전성</li><li><code class="inl">launch</code>·<code class="inl">async</code>·<code class="inl">withContext</code>로 직관적 제어</li></ul></div>
+    <div class="col con"><span class="lbl">단점</span><ul><li>예외 전파 구조를 정확히 알아야 함(안 잡으면 크래시)</li><li>취소·구조적 동시성 개념이 복잡할 수 있음</li><li><code class="inl">Continuation</code> 기반 동작 이해 필요</li></ul></div>
+  </div>
+  <p class="def">더 깊이: <a class="ref" href="part2-coroutine.html#s21">→ 코루틴 핵심 노트</a> <a class="ref" href="part2-coroutine.html#s15">→ Continuation</a></p>
+</section>
+
+<section id="qa-continuation" class="sec">
+  <div class="sec-head"><span class="num">02</span><h2>Continuation 객체란?</h2></div>
+  <p class="def"><strong>정의 →</strong> <code class="inl">suspend</code> 함수가 중단된 이후의 상태를 저장하고, 이어서 실행할 수 있게 해주는 객체예요. 코루틴의 논블로킹 동작 원리의 핵심이죠.</p>
+  <dl class="deflist">
+    <dt>왜 필요</dt><dd>중단되면 스레드가 반환되며 <strong>스택 프레임이 사라져요.</strong> 그래서 사라지기 전에 살아남을 상태(지역변수·다음 위치·완료 참조)를 어딘가에 저장해둬야 하는데, 그 그릇이 Continuation이에요.</dd>
+    <dt>담는 것</dt><dd>① <strong>label</strong>(다음 실행 위치) ② 중단을 넘어 살아남을 <strong>지역변수</strong> ③ <strong>completion</strong>(결과를 돌려줄 호출자 Continuation 참조).</dd>
+    <dt>내부 동작</dt><dd>중단 시 <code class="inl">COROUTINE_SUSPENDED</code>를 반환해 스택을 풀고 → 깨워줄 주체(콜백·타이머·디스패처)가 Continuation을 쥐고 있다가 → <code class="inl">resumeWith(result)</code>로 저장된 위치부터 재개. 힙에 있으므로 끝나면 도달 불가 → GC 대상.</dd>
+  </dl>
+  <p class="def">한 문장으로, <strong>Continuation = 힙으로 이사한 스택 프레임</strong>이에요. <a class="ref" href="part2-coroutine.html#s15">→ 05 Continuation(상태 기계 코드까지)</a> <a class="ref" href="deep-continuation.html">→ 딥다이브: 중단·재개 단계별</a></p>
+</section>
+
+<section id="qa-suspend" class="sec">
+  <div class="sec-head"><span class="num">03</span><h2>suspend 키워드</h2></div>
+  <p class="def"><strong>정의 →</strong> "이 함수는 <strong>중단될 수 있다</strong>"는 표시예요. 비동기 작업을 동기식처럼 쓰면서도 스레드를 막지 않고 중단/재개할 수 있게 해줘요.</p>
+  <div class="pc">
+    <div class="col pro"><span class="lbl">장점</span><ul><li>순차적·가독성 높은 비동기 코드</li><li>UI 스레드 블로킹 없이 중단/재개</li><li>다른 <code class="inl">suspend</code>와 조합해 복잡한 흐름도 깔끔</li></ul></div>
+    <div class="col con"><span class="lbl">단점</span><ul><li>코루틴(또는 다른 <code class="inl">suspend</code>) 안에서만 호출 가능</li><li>일반 함수처럼은 못 씀 → 스코프 필요</li><li>컴파일 시 Continuation 변환이 일어나 내부는 복잡</li></ul></div>
+  </div>
+  <div class="fix"><span class="ft">바로잡음 · 오해 포인트</span><code class="inl">suspend</code>를 붙였다고 <strong>자동으로 논블로킹이 되는 게 아니에요.</strong> 키워드는 "중단 가능" 표시일 뿐, 실제 논블로킹은 <em>안에서 진짜 중단 지점을 쓰거나</em>(<code class="inl">delay</code>·다른 suspend) <em>알맞은 디스패처로 옮길 때</em> 생겨요. <code class="inl">suspend fun f(){ Thread.sleep(3000) }</code>는 suspend여도 스레드를 그대로 막아요(<code class="inl">delay(3000)</code>이라야 풀어줌).</div>
+  <p class="def"><a class="ref" href="part2-coroutine.html#s21">→ 핵심 노트(bad/good 예시)</a></p>
+</section>
+
+<section id="qa-parallel" class="sec">
+  <div class="sec-head"><span class="num">04</span><h2>여러 suspend 함수를 병렬로 호출하려면?</h2></div>
+  <p class="def"><strong>한 줄 →</strong> <code class="inl">coroutineScope { async { } }</code>로 동시에 띄우고 <code class="inl">await()</code>로 결과를 모아요. 독립적인 네트워크 요청 등에서 전체 응답 시간이 병렬로 줄어요.</p>
+  <pre class="snippet">coroutineScope {
+    val a = async { api1() }   <span class="cm">// 이 줄에서 이미 시작</span>
+    val b = async { api2() }   <span class="cm">// 둘이 동시에 돎</span>
+    combine(a.await(), b.await())  <span class="cm">// await는 '결과 꺼내 기다리기'</span>
+}</pre>
+  <p class="def"><code class="inl">async</code>는 <code class="inl">Deferred</code>를 즉시 돌려주고 작업은 바로 출발해요. <code class="inl">await()</code>는 시작 신호가 아니라 <strong>이미 도는 작업의 결과를 기다려 꺼내는</strong> 것이라, <code class="inl">a.await()</code>를 먼저 써도 병렬성이 안 깨져요. <a class="ref" href="part2-coroutine.html#s21">→ 핵심 노트</a></p>
+</section>
+
+<!-- ===================== 실행 환경 ===================== -->
+<section id="qa-context" class="sec">
+  <div class="sec-head"><span class="num">05</span><h2>CoroutineContext란?</h2></div>
+  <p class="def"><strong>정의 →</strong> 코루틴의 실행 환경(Dispatcher, Job, 이름, 예외 핸들러 등)을 담는 <strong>key-value 컨테이너</strong>예요. 한 줄로, 코루틴 실행을 제어하는 핵심 요소들의 조합이죠.</p>
+  <dl class="deflist">
+    <dt>구성</dt><dd>각 요소(Element)는 고유 Key를 가지며 <code class="inl">+</code>로 합쳐요. 같은 Key면 뒤가 앞을 덮어써요.</dd>
+    <dt>상속</dt><dd>자식 코루틴은 부모 context를 상속하고 일부만 덮어써요. <code class="inl">withContext(IO)</code>는 "현재 환경에서 Dispatcher만 IO로 바꾼" context를 만드는 거예요.</dd>
+  </dl>
+  <pre class="snippet">scope.launch(Dispatchers.IO + CoroutineName("load") + handler) { ... }</pre>
+  <p class="def"><a class="ref" href="part2-coroutine.html#cx-context">→ 09 CoroutineContext</a></p>
+</section>
+
+<section id="qa-scope" class="sec">
+  <div class="sec-head"><span class="num">06</span><h2>CoroutineScope란?</h2></div>
+  <p class="def"><strong>정의 →</strong> 코루틴을 시작하고 그 <strong>생명주기를 관리</strong>하는 컨테이너예요. 내부에 <code class="inl">Job</code>을 갖고, "이 스코프의 Job 아래에서 코루틴을 띄운다"는 의미죠. 스코프(의 Job)를 취소하면 그 안의 코루틴이 전부 함께 취소돼요.</p>
+  <table class="tbl"><thead><tr><th></th><th>viewModelScope</th><th>lifecycleScope</th></tr></thead><tbody>
+  <tr><td>수명</td><td>ViewModel이 clear될 때 자동 취소</td><td>LifecycleOwner(Activity/Fragment) 생명주기 따라 취소</td></tr>
+  <tr><td>회전(설정 변경)</td><td>ViewModel 생존 → 유지</td><td>인스턴스 재생성 → 함께 취소</td></tr>
+  <tr><td>적합</td><td>UI 상태·데이터 처리</td><td>화면 한정 UI 이벤트</td></tr>
+  </tbody></table>
+  <p class="def"><code class="inl">viewModelScope</code>의 정체는 <code class="inl">CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)</code>예요. <strong>Main.immediate</strong>라서 이미 메인인 <code class="inl">init{}</code>에서 띄우면 큐를 건너뛰고 즉시·순서대로 실행돼 빠르고 안전하게 UI에 반영돼요. <span style="color:var(--coral-600)">단점:</span> 스코프를 직접 만들고 안 끊으면 누수가 나요(<code class="inl">scope.cancel()</code> 필요). <a class="ref" href="part2-coroutine.html#cx-scope">→ 10 CoroutineScope</a></p>
+</section>
+
+<section id="qa-structured" class="sec">
+  <div class="sec-head"><span class="num">07</span><h2>구조적 동시성이란?</h2></div>
+  <p class="def"><strong>정의 →</strong> 코루틴을 <strong>부모-자식 트리</strong>로 묶어, 부모가 끝나거나 취소되면 자식도 함께 정리되는 수명 관리 원칙이에요. 한 줄로, 수명주기를 안전하게 묶어 관리하는 방식이죠.</p>
+  <dl class="deflist">
+    <dt>왜 필요</dt><dd>자식이 부모보다 오래 살아남아 <strong>예외가 누락되거나 자원이 새는 것</strong>을 막으려고요. 예외도 계층을 따라 부모로 모여요.</dd>
+    <dt>내부 동작</dt><dd>부모 Job이 취소되면 자식 Job도 함께 취소. <code class="inl">launch</code>·<code class="inl">async</code>는 부모 스코프의 context를 상속해요.</dd>
+    <dt>주의</dt><dd>일부 작업을 독립 실행하고 싶으면 <code class="inl">supervisorScope</code>로 격리해야 해요.</dd>
+  </dl>
+  <div class="fix"><span class="ft">바로잡음 · 인과 방향</span>구조적 동시성은 코루틴을 "살리는" 게 아니라 <strong>필요 없어지면 끊어서 GC되게</strong> 하는 장치예요. 일하는 코루틴은 깨워줄 작업·부모 Job이 이미 참조해서 도달 가능(안 사라짐) — 진짜 위험은 <strong>안 사라지는 것</strong>(<code class="inl">GlobalScope</code>는 부모가 없어 화면이 죽어도 계속 돎 → 누수).</div>
+  <p class="def"><a class="ref" href="part2-coroutine.html#s16">→ 06 구조적 동시성</a></p>
+</section>
+
+<section id="qa-dispatcher" class="sec">
+  <div class="sec-head"><span class="num">08</span><h2>Dispatcher란?</h2></div>
+  <p class="def"><strong>정의 →</strong> 코루틴이 <strong>어떤 스레드(풀)에서 실행될지</strong>를 결정하는 컴포넌트예요. 정확히는 스레드 자체가 아니라 "그 스레드에 일을 어떻게 배달할지"의 정책이죠.</p>
+  <table class="tbl"><thead><tr><th>Dispatcher</th><th>스레드 수</th><th>용도</th></tr></thead><tbody>
+  <tr><td>Main</td><td>단 하나 (UI)</td><td>UI 갱신·상태 관찰 (View는 스레드 안전 X)</td></tr>
+  <tr><td>Default</td><td>코어 수만큼(최소 2)</td><td>CPU 무거운 연산</td></tr>
+  <tr><td>IO</td><td>기본 64개까지 확장</td><td>블로킹 I/O(네트워크·디스크·DB) — 대기가 많아 넉넉히</td></tr>
+  <tr><td>Unconfined</td><td>현재 스레드</td><td>재개 위치 예측 어려움 — 일반 앱 코드 <strong>비추천</strong></td></tr>
+  </tbody></table>
+  <div class="fix"><span class="ft">바로잡음 · "왜 네트워크에 withContext(IO)를 안 붙였나"</span>Retrofit·Room은 코루틴 친화적이라 <strong>실제 블로킹 I/O를 자기 전용 스레드 풀로 옮긴 뒤</strong> 끝나면 코루틴을 깨워줘요. 그래서 Main에서 그냥 호출해도 메인을 안 막아 <code class="inl">withContext(IO)</code>가 중복이에요. 단, 여기서 옮기는 건 "<code class="inl">Dispatchers.IO</code>"가 아니라 <strong>OkHttp 자체 디스패처(enqueue)·Room의 query executor</strong>예요. 반대로 <strong>직접 짠 블로킹 코드</strong>(옛 동기 API·큰 파일 읽기·무거운 디코딩)는 아무도 안 옮겨주니 <code class="inl">withContext(IO)</code>(연산이면 <code class="inl">Default</code>)로 직접 빼야 해요.</div>
+  <p class="def">용도를 바꿔 쓰면 손해예요 — CPU 작업에 IO처럼 스레드를 잔뜩 주면 스위칭 비용만 늘고, IO에 Default처럼 적게 주면 다 같이 응답만 기다리며 막혀요. <a class="ref" href="part2-coroutine.html#s14">→ 04 디스패처</a> <a class="ref" href="deep-dispatcher.html">→ 딥다이브: 왜 그 개수</a> <a class="ref" href="deep-retrofit.html">→ 딥다이브: Retrofit 스레드</a></p>
+</section>
+
+<section id="qa-builder" class="sec">
+  <div class="sec-head"><span class="num">09</span><h2>Coroutine Builder — launch · async · runBlocking</h2></div>
+  <p class="def"><strong>정의 →</strong> 코루틴을 시작하는 진입점 함수예요. 목적에 따라 골라 써요.</p>
+  <table class="tbl"><thead><tr><th>빌더</th><th>반환</th><th>쓰임</th></tr></thead><tbody>
+  <tr><td>launch</td><td>Job</td><td>결과 필요 없는 작업(fire-and-forget). 예외 즉시 전파.</td></tr>
+  <tr><td>async</td><td>Deferred&lt;T&gt;</td><td>결과가 필요한 작업. <code class="inl">await()</code>로 값/예외를 꺼냄.</td></tr>
+  <tr><td>runBlocking</td><td>T</td><td>현재 스레드를 막고 끝까지 대기. <code class="inl">main()</code>·테스트용.</td></tr>
+  </tbody></table>
+  <p class="def"><code class="inl">runBlocking</code>은 스레드를 진짜로 막으니 UI(Main)에선 절대 금지(ANR). 참고로 <code class="inl">withContext</code>는 새 코루틴을 시작하는 빌더가 아니라 <strong>컨텍스트만 잠깐 바꿔 실행하고 결과를 돌려주는</strong> 전환 함수예요. <a class="ref" href="part2-coroutine.html#cx-builder">→ 13 Coroutine Builder</a></p>
+</section>
+
+<!-- ===================== 예외 처리 ===================== -->
+<section id="qa-exception" class="sec">
+  <div class="sec-head"><span class="num">10</span><h2>코루틴에서 예외는 어떻게 처리하나요?</h2></div>
+  <p class="def"><strong>한 줄 →</strong> 블록 안 <code class="inl">try-catch</code>로 개별 처리하거나, <code class="inl">CoroutineExceptionHandler</code>로 최상위에서 전역 처리해요. 목적은 코루틴 안 예외로 앱이 크래시 나는 걸 막는 거죠.</p>
+  <pre class="snippet">launch {
+    try { suspendWork() }
+    catch (e: CancellationException) { throw e }   <span class="cm">// 취소는 반드시 재전파</span>
+    catch (e: Exception) { _state.value = Error(e) }
+}</pre>
+  <p class="def"><code class="inl">try{ launch{} }catch</code>로는 자식 예외를 못 잡아요 — try/catch는 <strong>코루틴 안</strong>에 넣어야 해요. 결과를 <strong>sealed class</strong>(<code class="inl">Loading</code>/<code class="inl">Success</code>/<code class="inl">Error</code>)로 모델링하면 UI는 상태별 분기만 하면 돼요. <a class="ref" href="part2-coroutine.html#s18">→ 08 예외 처리</a></p>
+</section>
+
+<section id="qa-prop" class="sec">
+  <div class="sec-head"><span class="num">11</span><h2>launch vs async 예외 전파 차이?</h2></div>
+  <p class="def"><strong>한 줄 →</strong> <code class="inl">launch</code>는 예외를 <strong>즉시 부모로 전파</strong>하고, <code class="inl">async</code>는 <code class="inl">Deferred</code>에 담아뒀다 <code class="inl">await()</code> 시점에 다시 던져요.</p>
+  <pre class="snippet">launch { throw E() }            <span class="cm">// 즉시 전파</span>
+val d = async { throw E() }     <span class="cm">// 여기선 안 터짐</span>
+d.await()                       <span class="cm">// 여기서 throw → try-catch 가능</span></pre>
+  <div class="fix"><span class="ft">바로잡음 · "async는 await 때만 터진다"는 절반만 맞음</span>"담아뒀다 <code class="inl">await()</code>에서 던진다"는 <strong>루트(top-level) async</strong>에 한정된 얘기예요. <code class="inl">coroutineScope</code>처럼 <strong>부모가 있는 async</strong>는 예외가 <code class="inl">await()</code>와 무관하게 <strong>즉시 부모로도 전파</strong>돼 형제까지 취소돼요(구조적 동시성). 그래서 "await 안 부르면 안전"이 아니에요. 형제를 살리려면 <code class="inl">supervisorScope</code>를 써야 해요.</div>
+  <p class="def"><a class="ref" href="part2-coroutine.html#s18">→ 08 예외 처리</a></p>
+</section>
+
+<section id="qa-ceh" class="sec">
+  <div class="sec-head"><span class="num">12</span><h2>CoroutineExceptionHandler는 언제 쓰나요?</h2></div>
+  <p class="def"><strong>한 줄 →</strong> <code class="inl">try-catch</code>로 못 잡는 <strong>최상위(root) launch</strong>의 잡히지 않은 예외를 받는 <em>최후의 그물</em>이에요(복구용 아닌 로깅·안내용).</p>
+  <pre class="snippet">val handler = CoroutineExceptionHandler { _, e -> log(e) }
+CoroutineScope(Dispatchers.Main + handler).launch { ... }</pre>
+  <div class="fix"><span class="ft">바로잡음 · 동작 범위</span>핸들러는 <strong>스코프의 root 코루틴</strong>(또는 root launch)에 설치돼야 동작해요 — 중첩된 안쪽 <code class="inl">launch</code>에 붙이면 무시될 수 있어요. 그리고 <code class="inl">async</code>의 예외(=<code class="inl">await</code>로 꺼내는 것)와 <code class="inl">CancellationException</code>은 받지 않아요. <code class="inl">supervisorScope</code>와 짝지으면 자식마다 동작하고요.</div>
+  <p class="def">안드로이드 포인트: <code class="inl">viewModelScope</code>는 기본이 supervisor라 형제는 살아도, 그 예외 자체는 처리 안 하면 크래시해요. <a class="ref" href="part2-coroutine.html#s18">→ 08</a></p>
+</section>
+
+<section id="qa-suspend-ex" class="sec">
+  <div class="sec-head"><span class="num">13</span><h2>suspend에서 예외 처리할 때 주의점?</h2></div>
+  <p class="def"><strong>핵심 →</strong> 코루틴의 취소·전파 특성과, 예외가 <strong>중단 지점에서 발생</strong>할 수 있음을 반드시 고려해야 해요.</p>
+  <dl class="deflist">
+    <dt>① 취소</dt><dd><code class="inl">CancellationException</code>은 정상적인 취소 신호예요. <strong>삼키지 말고</strong>, 잡았다면 반드시 <code class="inl">throw e</code>로 재전파해야 취소가 안 깨져요.</dd>
+    <dt>② 범위</dt><dd>예외는 스코프 단위로 전파되니, 실질적 처리는 <code class="inl">launch</code>/<code class="inl">async</code> <strong>내부</strong>에서 직접 하세요.</dd>
+    <dt>③ 삼킴 금지</dt><dd>그냥 무시하면 버그·상태 불일치로 이어져요. 로깅·사용자 피드백을 꼭 남기세요.</dd>
+  </dl>
+  <pre class="snippet">runCatching { repo.fetch() }
+    .onFailure { e -&gt;
+        if (e is CancellationException) throw e   <span class="cm">// 취소는 반드시 다시 던지기</span>
+        _state.value = Error(e.message)
+    }</pre>
+  <p class="def"><code class="inl">runCatching</code>은 <code class="inl">Throwable</code>을 다 잡아 <code class="inl">CancellationException</code>까지 삼킬 수 있으니 코루틴 안에선 위처럼 재전파에 주의하세요. <a class="ref" href="part2-coroutine.html#s18">→ 08</a> <a class="ref" href="part2-coroutine.html#s17">→ 07 협력적 취소</a></p>
+</section>
+
+<section id="qa-job" class="sec">
+  <div class="sec-head"><span class="num">14</span><h2>Job / SupervisorJob</h2></div>
+  <div class="qcard"><h3><span class="qm">Job</span>코루틴의 생명주기 핸들</h3>
+  <p class="def">코루틴의 생명주기·취소를 관리하는 객체예요. <code class="inl">launch</code>가 <code class="inl">Job</code>, <code class="inl">async</code>가 하위 타입 <code class="inl">Deferred</code>를 돌려줘요. <code class="inl">cancel()</code>·<code class="inl">join()</code>·<code class="inl">isActive</code>로 흐름을 제어하고, 부모 Job을 취소하면 자식 Job도 모두 취소돼요(트리).</p></div>
+  <div class="qcard"><h3><span class="qm">SupervisorJob</span>실패를 자식 단위로 격리</h3>
+  <p class="def">자식 하나가 실패해도 부모·형제에 영향을 주지 않는 Job이에요(독립 실행이 필요하거나 일부 실패가 전체 취소로 번지면 안 될 때). <code class="inl">viewModelScope</code>가 이걸 써요.</p>
+  <div class="fix"><span class="ft">바로잡음 · 막는 건 "전파"지 "취소"가 아님</span>SupervisorJob이 막는 건 <strong>실패의 전파</strong>일 뿐, 취소 자체는 막지 않아요 — 부모를 취소하면 자식은 여전히 함께 취소돼요(취소는 위→아래 단방향). 또 형제가 살아도 실패한 자식의 예외는 남으니, <strong>각 자식에서 처리 안 하면 크래시</strong>해요.</div></div>
+  <p class="def"><a class="ref" href="part2-coroutine.html#cx-job">→ 11 Job</a> <a class="ref" href="part2-coroutine.html#cx-superv">→ 12 SupervisorJob</a></p>
+</section>
+
+<!-- ===================== Flow & 상태 ===================== -->
+<section id="qa-coldhot" class="sec">
+  <div class="sec-head"><span class="num">15</span><h2>Cold vs Hot Stream</h2></div>
+  <p class="def"><strong>Cold</strong>는 구독(collect)하는 순간부터 발행해요 — 구독자가 없으면 안 돌고, 구독할 때마다 처음부터 새로 실행돼요(일반 <code class="inl">Flow</code>). <strong>Hot</strong>은 구독 여부와 무관하게 흐르고 여러 구독자가 공유해요 — 늦게 구독하면 그 전 값은 못 받죠(<code class="inl">SharedFlow</code>; <code class="inl">StateFlow</code>는 최신 1개를 보관해 늦은 구독자도 현재값은 받음).</p>
+  <p class="def">한 줄로, <strong>Cold는 구독 시 시작, Hot은 항상 흐름.</strong> Cold→Hot 전환은 <code class="inl">stateIn()</code>(최신 상태 보관) 또는 <code class="inl">shareIn()</code>(이벤트 공유)을 스코프에 적용해요. <a class="ref" href="part3-flow.html#fl-coldhot">→ Cold vs Hot</a></p>
+</section>
+
+<section id="qa-flow" class="sec">
+  <div class="sec-head"><span class="num">16</span><h2>Flow란?</h2></div>
+  <p class="def"><strong>정의 →</strong> 비동기 데이터 스트림을 선언형으로 다루는 도구예요. <strong>여러 값을 순차적으로 발행</strong>하며 코루틴 안에서 동작하고, 기본이 <strong>cold</strong>라 <code class="inl">collect</code> 전엔 아무 동작도 안 해요.</p>
+  <dl class="deflist">
+    <dt>실행</dt><dd><code class="inl">flow { emit(...) }</code>로 발행 → <code class="inl">collect { }</code>로 수집. <code class="inl">emit</code>·<code class="inl">collect</code> 모두 suspend라 스레드를 안 막아요.</dd>
+    <dt>특징</dt><dd>단방향·순차적·cancelable. <code class="inl">emit↔collect</code> 핸드셰이크가 백프레셔를 공짜로 줘요.</dd>
+    <dt>쓰는 이유</dt><dd>검색어·센서값 같은 연속 이벤트/상태를 효율적으로, RxJava보다 가볍게 코루틴과 통합해 처리하려고요.</dd>
+  </dl>
+  <p class="def">업스트림 스레드를 바꾸려면 <code class="inl">flowOn(Dispatchers.IO)</code>를 써요(<code class="inl">flow{}</code> 안 <code class="inl">withContext</code>는 컨텍스트 보존 위반이라 금지). <a class="ref" href="part3-flow.html#s19">→ Flow 기초</a></p>
+</section>
+
+<section id="qa-stateflow" class="sec">
+  <div class="sec-head"><span class="num">17</span><h2>StateFlow — value · update · asStateFlow</h2></div>
+  <p class="def"><strong>정의 →</strong> 항상 <strong>최신 값 하나</strong>를 보관하고, 구독자가 없어도 상태를 유지하는 Hot Stream이에요. 초기값이 필수라 상태 일관성이 보장되고, conflation·<code class="inl">distinctUntilChanged</code>가 기본으로 켜져 있어 Compose와 잘 맞아요.</p>
+  <pre class="snippet">private val _state = MutableStateFlow(UiState.Loading)
+val state: StateFlow&lt;UiState&gt; = _state.asStateFlow()  <span class="cm">// 읽기 전용 노출</span>
+_state.value = x                 <span class="cm">// 덮어쓰기</span>
+_state.update { it.copy(...) }   <span class="cm">// 현재 값 기준 계산</span></pre>
+  <div class="fix"><span class="ft">바로잡음 · asStateFlow()는 "객체를 안 만든다"가 틀림</span>원노트엔 "<em>새 객체를 생성하지 않고 기존 참조를 그대로 반환</em>"이라 했는데, 실제로 <code class="inl">asStateFlow()</code>는 <strong>얇은 읽기 전용 래퍼(<code class="inl">ReadonlyStateFlow</code>) 객체를 새로 만들어</strong> 돌려줘요. 다만 <strong>안의 상태(값)는 원본과 그대로 공유</strong>하고, 쓰기 API(<code class="inl">.value=</code>·<code class="inl">update</code>)만 가려요. 그래서 핵심 이점은 "메모리 0"이 아니라 <strong>캡슐화·API 안전성</strong>(외부의 상태 변경을 컴파일 타임에 차단)이에요.</div>
+  <div class="fix"><span class="ft">바로잡음 · value 와 update 차이</span>둘 다 내부적으론 CAS로 원자적 갱신이지만, <strong>"원자성 보장"이 같다고 보면 안 돼요.</strong> <code class="inl">.value = _state.value + 1</code>처럼 <em>읽고-계산-쓰기</em>를 하면 그 사이에 끼어들 수 있어 <strong>경쟁이 생겨요</strong>(value=는 단순 덮어쓰기, 마지막 쓴 값이 이김). 현재 값을 기준으로 한 갱신은 반드시 <code class="inl">update { it + 1 }</code>(CAS 재시도 루프)로 해야 안전해요.</div>
+  <p class="def">참고: <code class="inl">MutableStateFlow</code>가 <code class="inl">StateFlow</code>의 하위 타입이라 안전하게 대체되는 것(리스코프 치환 원칙)을 <code class="inl">asStateFlow()</code>가 그대로 활용해요. <a class="ref" href="part3-flow.html#s20">→ Hot Flow(stateIn·WhileSubscribed)</a> <a class="ref" href="deep-sharedflow.html">→ 딥다이브: SharedFlow를 StateFlow처럼</a></p>
+</section>
+
+<section id="qa-sharedflow" class="sec">
+  <div class="sec-head"><span class="num">18</span><h2>SharedFlow</h2></div>
+  <p class="def"><strong>정의 →</strong> 값을 보관하지 않고 여러 구독자에게 <strong>브로드캐스트</strong>하는 이벤트 기반 Hot Stream이에요(Toast·네비게이션·알림 같은 일회성 이벤트에 적합).</p>
+  <div class="pc">
+    <div class="col pro"><span class="lbl">장점</span><ul><li>구독자 수 제한 없음(다중 소비)</li><li><code class="inl">replay</code>·<code class="inl">buffer</code> 설정으로 최근 이벤트 재전송 가능</li></ul></div>
+    <div class="col con"><span class="lbl">단점</span><ul><li>기본적으로 값을 저장 안 함</li><li>상태 추적이 필요하면 부적합(그땐 StateFlow)</li></ul></div>
+  </div>
+  <p class="def"><code class="inl">MutableSharedFlow()</code> 생성 후 <code class="inl">emit()</code>으로 발행하고, 구독 시점부터만(기본 replay 0) 수신해요. <a class="ref" href="part3-flow.html#s20">→ Hot Flow</a></p>
+</section>
+
+<section id="qa-state-vs-shared" class="sec">
+  <div class="sec-head"><span class="num">19</span><h2>StateFlow vs SharedFlow</h2></div>
+  <table class="tbl"><thead><tr><th></th><th>StateFlow</th><th>SharedFlow</th></tr></thead><tbody>
+  <tr><td>성격</td><td>상태 보관형 — 최신 1개 유지</td><td>이벤트 브로드캐스트 — 저장 안 함</td></tr>
+  <tr><td>초기값 · <code class="inl">.value</code></td><td>필수 · 있음</td><td>없음 · 없음</td></tr>
+  <tr><td>새 구독자 replay</td><td>항상 1(최신)</td><td>설정(기본 0)</td></tr>
+  <tr><td>conflation/distinct</td><td>항상 켜짐</td><td>그대로/설정</td></tr>
+  <tr><td>용도</td><td>지속되는 UI 상태</td><td>일회성 이벤트(다중 소비)</td></tr>
+  </tbody></table>
+  <p class="def">사실 StateFlow는 개념적으로 "replay=1 + conflation + distinct + 초기값을 켜둔 SharedFlow"예요. 단 <code class="inl">.value</code>(동기적 현재값 읽기)만은 SharedFlow로 못 흉내내요. <a class="ref" href="part3-flow.html#s20">→ Hot Flow(상세 비교)</a> <a class="ref" href="deep-sharedflow.html">→ 딥다이브: SharedFlow를 StateFlow처럼</a></p>
+</section>
+
+<section id="qa-livedata" class="sec">
+  <div class="sec-head"><span class="num">20</span><h2>LiveData & Flow vs LiveData</h2></div>
+  <p class="def"><strong>LiveData →</strong> 생명주기를 인식하는 옵저버블 데이터 홀더예요. <code class="inl">LifecycleOwner</code>에 묶여 구독자가 <code class="inl">STARTED</code> 이상일 때만 갱신을 받고, 화면이 안 보이면 자동으로 멈춰 누수·크래시를 막아줘요.</p>
+  <table class="tbl"><thead><tr><th></th><th>LiveData</th><th>StateFlow / Flow</th></tr></thead><tbody>
+  <tr><td>설계 대상</td><td>명령형 View(XML)</td><td>코루틴 기반, 선언형 Compose</td></tr>
+  <tr><td>생명주기</td><td>LifecycleOwner에 내장 인식</td><td>직접 연결(<code class="inl">repeatOnLifecycle</code>·<code class="inl">collectAsStateWithLifecycle</code>)</td></tr>
+  <tr><td>스레드</td><td>메인 스레드 중심</td><td>임의 디스패처, CAS로 원자성</td></tr>
+  <tr><td>연산자</td><td>map/switchMap 정도로 빈약</td><td>map·combine·flatMapLatest 등 풍부</td></tr>
+  </tbody></table>
+  <p class="def">그래서 Compose에선 <code class="inl">StateFlow</code>·<code class="inl">mutableStateOf</code> 같은 선언형 친화 상태를 써요. LiveData는 기존 View엔 여전히 잘 맞지만, 선언형·구조적 동시성이 필요한 곳엔 Flow 계열이 적합해요. <a class="ref" href="part3-flow.html#fl-flowvslive">→ Flow vs LiveData</a></p>
+</section>
+
+<section id="qa-operators" class="sec">
+  <div class="sec-head"><span class="num">21</span><h2>Flow 연산자 모음</h2></div>
+  <dl class="deflist">
+    <dt>emit/collect</dt><dd><code class="inl">emit</code>은 발행(생산자), <code class="inl">collect</code>는 수신(소비자).</dd>
+    <dt>collect vs collectLatest</dt><dd><code class="inl">collect</code>는 모든 값 처리, <code class="inl">collectLatest</code>는 새 값이 오면 <strong>이전 처리를 취소</strong>하고 최신만.</dd>
+    <dt>map</dt><dd>각 값을 변환해 새 Flow.</dd>
+    <dt>combine</dt><dd>여러 Flow의 <strong>최신 값</strong>을 묶어, 하나라도 새 값을 내면 조합을 재발행.</dd>
+    <dt>flatMapLatest</dt><dd>값마다 새 Flow를 구독하되, 새 값이 오면 <strong>이전 Flow를 취소</strong>(검색·자동완성).</dd>
+    <dt>flowOn</dt><dd>업스트림(emit) 실행 스레드를 바꿔 발행/수집 컨텍스트를 분리(비싼 계산은 IO, UI는 Main).</dd>
+    <dt>onEach/launchIn</dt><dd><code class="inl">onEach</code>는 중간 처리, <code class="inl">launchIn(scope)</code>은 수집을 스코프에서 대신 시작 → <code class="inl">collect</code> 없이 선언형 체이닝.</dd>
+    <dt>distinctUntilChanged</dt><dd>이전과 같은 값이면 안 흘려보내 중복 recomposition/요청 방지(StateFlow는 기본 켜짐).</dd>
+  </dl>
+  <pre class="snippet">flow.onEach { render(it) }.launchIn(viewModelScope)
+<span class="cm">// = viewModelScope.launch { flow.collect { render(it) } }</span></pre>
+  <p class="def"><a class="ref" href="part3-flow.html#fl-ops">→ map·combine·flatMapLatest</a> <a class="ref" href="part3-flow.html#fl-launchin">→ launchIn·onEach</a> <a class="ref" href="part3-flow.html#fl-distinct">→ 중복 방지</a></p>
+</section>
+
+<section id="qa-backpressure" class="sec">
+  <div class="sec-head"><span class="num">22</span><h2>백프레셔(Backpressure)</h2></div>
+  <p class="def"><strong>정의 →</strong> 생산자가 소비자보다 빠르게 발행해 소비자가 못 따라갈 때 생기는 <strong>흐름 과부하</strong>예요. 방치하면 메모리 누적·지연·크래시로 이어질 수 있어요. Flow는 <code class="inl">emit</code>이 suspend라 <strong>기본적으로 backpressure에 안전</strong>하고, 더 제어하려면 연산자를 써요.</p>
+  <table class="tbl"><thead><tr><th>연산자</th><th>동작</th><th>중간값</th></tr></thead><tbody>
+  <tr><td>buffer()</td><td>큐에 쌓아 생산·소비를 병렬로 분리</td><td>모두 보존</td></tr>
+  <tr><td>conflate()</td><td>소비가 느리면 중간값 버리고 최신만</td><td>버림</td></tr>
+  <tr><td>debounce(ms)</td><td>입력이 멈춘 뒤 최신값만 발행</td><td>버림</td></tr>
+  </tbody></table>
+  <pre class="snippet">searchText
+    .debounce(300)               <span class="cm">// 타이핑 멈춘 뒤에만</span>
+    .filter { it.isNotBlank() }
+    .distinctUntilChanged()
+    .flatMapLatest { q -&gt; api.search(q) }  <span class="cm">// 이전 검색 취소</span>
+    .collectLatest { showResults(it) }</pre>
+  <p class="def">검색창이 대표적이에요 — <code class="inl">debounce</code>로 입력이 멈춘 시점에만, <code class="inl">flatMapLatest</code>로 이전 요청을 취소하며 최신만 보내 API 낭비를 줄여요. <a class="ref" href="part3-flow.html#fl-backpressure">→ 백프레셔</a></p>
+</section>
+
+<section id="qa-lifecycle" class="sec">
+  <div class="sec-head"><span class="num">23</span><h2>Flow를 Lifecycle에 안전하게 수집하려면?</h2></div>
+  <p class="def"><strong>한 줄 →</strong> Compose는 <code class="inl">collectAsStateWithLifecycle()</code>, 기존 View는 <code class="inl">repeatOnLifecycle()</code>을 써요. 화면이 <code class="inl">STARTED</code> 미만이 되면 수집을 멈추고, 다시 보이면 재시작해 자원을 아껴요.</p>
+  <pre class="snippet"><span class="cm">// Compose</span>
+val state by viewModel.state.collectAsStateWithLifecycle()
+
+<span class="cm">// View</span>
+lifecycleScope.launch {
+    repeatOnLifecycle(Lifecycle.State.STARTED) {
+        viewModel.state.collect { render(it) }
+    }
+}</pre>
+  <p class="def"><code class="inl">stateIn(... WhileSubscribed(5000))</code>과 짝지으면, 회전 같은 짧은 끊김엔 업스트림을 유지하고 진짜 떠나면 멈춰요. <a class="ref" href="part3-flow.html#fl-lifecycle">→ Lifecycle 안전 수집</a></p>
+</section>
+
+<section id="qa-rx" class="sec">
+  <div class="sec-head"><span class="num">24</span><h2>Rx vs 코루틴/Flow</h2></div>
+  <p class="def"><strong>Rx →</strong> Observer 패턴 기반 리액티브 라이브러리예요(<code class="inl">Observable</code>·<code class="inl">Single</code>·<code class="inl">Flowable</code>). 강력하지만 학습 곡선이 가파르고 무거우며 <strong>생명주기·자원 해제를 직접 관리</strong>해야 해요(<code class="inl">Disposable</code>·<code class="inl">CompositeDisposable</code>).</p>
+  <table class="tbl"><thead><tr><th></th><th>RxJava</th><th>코루틴 / Flow</th></tr></thead><tbody>
+  <tr><td>철학</td><td>모든 흐름이 완전히 리액티브</td><td>구조적으로 관리되는 비동기·스트림</td></tr>
+  <tr><td>자원 해제</td><td>직접 관리(Disposable)</td><td>스코프 벗어나면 자동 취소</td></tr>
+  <tr><td>예외</td><td>스트림 내 직접 처리</td><td>구조적 동시성으로 계층 전파</td></tr>
+  <tr><td>무게</td><td>강력하지만 무겁고 복잡</td><td>가볍고 코루틴과 자연 통합</td></tr>
+  </tbody></table>
+  <p class="def">현대 Android에선 Flow가 Rx의 대체로 공식 권장돼요. 한 줄로, <strong>Rx는 "모든 흐름이 완전히 리액티브", 코루틴/Flow는 "구조적으로 관리되는 비동기·스트림"</strong>이에요. <a class="ref" href="part3-flow.html#fl-rx">→ RxJava vs Flow</a></p>
+</section>
+
+<section id="qa-misc" class="sec">
+  <div class="sec-head"><span class="num">25</span><h2>그 밖에 — runCatching · sealed · filter</h2></div>
+  <dl class="deflist">
+    <dt>runCatching</dt><dd><code class="inl">try-catch</code>를 함수형으로 표현한 코틀린 유틸. 성공이면 결과, 실패면 예외를 담은 <code class="inl">Result</code> 반환 → <code class="inl">onSuccess</code>/<code class="inl">onFailure</code>로 분기. <strong>코루틴 안에선 <code class="inl">CancellationException</code> 재전파 주의.</strong></dd>
+    <dt>sealed class 에러처리</dt><dd>네트워크 결과를 <code class="inl">Success</code>·<code class="inl">Error</code>·<code class="inl">Loading</code>으로 나눠 UI가 상태별 분기만 하게 만들어요.</dd>
+    <dt>.filter</dt><dd>조건에 맞는 값만 통과시켜 불필요한 연산·네트워크 요청을 사전에 줄이는 용도.</dd>
+  </dl>
+  <p class="def"><a class="ref" href="part2-coroutine.html#s18">→ 08 예외 처리(runCatching·sealed 예시)</a></p>
+</section>
+
+</main>
+</div>
+<footer>안드로이드 학습 정리 · 이해 완료 표시는 브라우저에 저장됩니다.</footer>
+<script>window.PAGE_SECS=[
+{id:'qa-coroutine',num:'01',t:'코루틴이란?',g:'코루틴 기초'},
+{id:'qa-continuation',num:'02',t:'Continuation'},
+{id:'qa-suspend',num:'03',t:'suspend'},
+{id:'qa-parallel',num:'04',t:'병렬 호출'},
+{id:'qa-context',num:'05',t:'CoroutineContext',g:'실행 환경'},
+{id:'qa-scope',num:'06',t:'CoroutineScope'},
+{id:'qa-structured',num:'07',t:'구조적 동시성'},
+{id:'qa-dispatcher',num:'08',t:'Dispatcher'},
+{id:'qa-builder',num:'09',t:'Coroutine Builder'},
+{id:'qa-exception',num:'10',t:'예외 처리',g:'예외'},
+{id:'qa-prop',num:'11',t:'launch vs async 전파'},
+{id:'qa-ceh',num:'12',t:'ExceptionHandler'},
+{id:'qa-suspend-ex',num:'13',t:'suspend 예외 주의'},
+{id:'qa-job',num:'14',t:'Job · SupervisorJob'},
+{id:'qa-coldhot',num:'15',t:'Cold vs Hot',g:'Flow & 상태'},
+{id:'qa-flow',num:'16',t:'Flow란?'},
+{id:'qa-stateflow',num:'17',t:'StateFlow'},
+{id:'qa-sharedflow',num:'18',t:'SharedFlow'},
+{id:'qa-state-vs-shared',num:'19',t:'State vs Shared'},
+{id:'qa-livedata',num:'20',t:'LiveData'},
+{id:'qa-operators',num:'21',t:'Flow 연산자'},
+{id:'qa-backpressure',num:'22',t:'백프레셔'},
+{id:'qa-lifecycle',num:'23',t:'Lifecycle 수집'},
+{id:'qa-rx',num:'24',t:'Rx vs Flow'},
+{id:'qa-misc',num:'25',t:'runCatching·sealed'}
+];window.DONE_KEY="android-study-done-v1";window.HAS_FAQ=false;</script>
+<script src="app.js"></script>
+</div>
+</body>
+</html>

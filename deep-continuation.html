@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>딥다이브 · Continuation — 안드로이드 학습 정리</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+<style>
+/* ---- 딥다이브 시범 전용 (페이지 스코프) ---- */
+.why{border-left:3px solid var(--purple-600);background:var(--purple-50);border-radius:0 10px 10px 0;padding:13px 16px;margin:16px 0;font-size:14.5px;line-height:1.75;color:var(--ink)}
+.why .wl{font-family:var(--mono);font-size:11px;font-weight:600;letter-spacing:.05em;color:var(--purple-600);display:block;margin-bottom:6px}
+.mm{border:1px solid var(--teal-600);background:var(--teal-50);border-radius:12px;padding:15px 18px;margin:18px 0;color:var(--teal-900);line-height:1.7}
+.mm .ml{font-family:var(--mono);font-size:11px;font-weight:600;letter-spacing:.05em;color:var(--teal-600);display:block;margin-bottom:7px}
+.mm b{color:var(--teal-900)}
+details.reveal{border:1px solid var(--border);border-radius:11px;background:var(--surface);margin:11px 0;overflow:hidden}
+details.reveal summary{cursor:pointer;list-style:none;padding:13px 16px;font-size:14px;font-weight:500;color:var(--ink);display:flex;gap:10px;align-items:baseline}
+details.reveal summary::-webkit-details-marker{display:none}
+details.reveal summary .qm{font-family:var(--mono);font-size:12px;font-weight:600;color:var(--purple-600);flex:none}
+details.reveal summary .hint{margin-left:auto;font-size:11px;color:var(--faint);font-weight:400}
+details.reveal[open] summary{border-bottom:1px solid var(--border)}
+details.reveal[open] summary .hint{display:none}
+details.reveal .ans{padding:13px 16px 15px 42px;font-size:14px;color:var(--muted);line-height:1.7}
+details.reveal .ans strong{color:var(--ink);font-weight:500}
+.bridge{font-size:13.5px;color:var(--faint);font-style:italic;margin:18px 0 2px;padding-left:14px;border-left:2px solid var(--border)}
+.recall{font-size:13px;color:var(--muted);background:var(--code-bg);border-radius:9px;padding:11px 14px;margin:14px 0;line-height:1.65}
+.recall b{color:var(--ink);font-weight:500}
+</style>
+</head>
+<body>
+<aside class="sidenav"><a class="brand" href="index.html">안드로이드 학습 정리<span>ANDROID STUDY</span></a><nav class="sidenav-main"><a href="index.html">개요</a><div class="navcat">메모리</div><a class="sub" href="part1-memory.html">메모리 & 수명</a><div class="navcat">코루틴</div><a class="sub" href="part2-coroutine.html">코루틴 · 동시성</a><a class="sub" href="part3-flow.html">Flow · 상태</a><a class="sub" href="part4-qa.html">Q&amp;A</a><a class="sub cur" href="deep.html">딥다이브</a><div class="navcat">Compose</div><a class="sub" href="part5-compose.html">Compose · 선언형 UI</a><a class="sub" href="compose-qa.html">Q&amp;A</a><a class="sub" href="deep-compose.html">딥다이브</a></nav><nav class="toc"><div class="toc-title">이 페이지</div><ol id="toc"></ol></nav></aside><div class="page"><header class="hero">
+<p class="eyebrow">Deep Dive · 시범</p>
+<h1>코루틴은 어떻게 멈췄다 이어지는가</h1>
+<p class="lede">"<strong>딥하게 이해하기</strong>"가 어떤 형태일지 보여주는 시범 페이지예요. 주제 하나 — <strong>Continuation</strong> — 만 골라, 정의를 먼저 던지지 않고 <em>이미 아는 것(스레드·스택)에서 출발</em>해 "왜 이게 필요한가 → 어떤 문제 → 어떻게 푸나 → 머릿속 그림"까지 차근차근 쌓아가요. 중간중간 스스로 답해보는 칸도 있어요. 이 결이 마음에 들면 다른 주제도 같은 식으로 만들게요.</p>
+<div class="ovr"><div class="ovr-top"><b>이해 진행률</b><span id="ovrcount">0 / 0 단계</span></div><div class="bar"><i id="ovrbar"></i></div></div>
+</header>
+<div class="wrap">
+<main>
+
+<section id="dc-start" class="sec">
+  <div class="sec-head"><span class="num">01</span><h2>출발점 — 이미 아는 것</h2></div>
+  <p class="lead">새 개념은 <strong>이미 아는 것에 묶을 때</strong> 오래 남아요. 그래서 Continuation을 바로 정의하지 않고, 함수와 스레드가 평소에 어떻게 도는지부터 다시 떠올려 볼게요.</p>
+  <p>함수를 하나 호출하면, 그 함수가 쓸 <strong>지역변수와 "지금 어느 줄을 실행 중인지"</strong>가 <strong>스택 프레임</strong> 한 장에 담겨요. 함수가 또 다른 함수를 부르면 그 위에 프레임이 쌓이고(LIFO), 끝나면 맨 위 프레임이 통째로 사라지죠. 이 스택은 <strong>스레드 하나에 딱 붙어</strong> 있어요 — 스레드가 곧 "지금 이 스택을 실행하는 일꾼"이에요.</p>
+  <p>여기서 중요한 성질 하나. 스레드가 <strong>네트워크 응답 같은 걸 기다리며 멈추면(blocking), 그 스레드는 그동안 아무 일도 못 해요.</strong> 스택에 박혀 응답만 쳐다보는 상태죠.</p>
+  <div class="recall"><b>되짚기.</b> 스택 프레임 = ① 지역변수 + ② 지금 실행 위치. 스택은 스레드에 붙어 있고, 스레드가 막히면(blocking) 그 스레드는 논다. — 이 두 줄이 다음 이야기의 전부의 씨앗이에요.</div>
+</section>
+
+<section id="dc-problem" class="sec">
+  <div class="sec-head"><span class="num">02</span><h2>문제 — 메인 스레드는 하나뿐인데</h2></div>
+  <p class="lead">안드로이드 화면을 그리는 스레드는 <strong>메인 스레드 단 하나</strong>예요. 입력 처리도, 화면 그리기도 전부 이 한 스레드가 해요.</p>
+  <p>그런데 이 스레드로 네트워크 요청을 하고 응답을 <em>기다리며 막아버리면</em> 어떻게 될까요? 그 0.5초~몇 초 동안 메인 스레드는 응답만 쳐다보느라 입력도, 그리기도 못 해요. 화면이 <strong>얼어붙죠</strong>(심하면 ANR — 앱이 응답 없음으로 죽어요).</p>
+  <div class="why"><span class="wl">그래서 진짜 하고 싶은 것</span>"네트워크를 기다리는 <strong>동안만</strong> 메인 스레드를 <strong>잠깐 돌려주고</strong>, 응답이 오면 <strong>멈췄던 그 자리부터 이어서</strong> 실행하고 싶다." — 이게 코루틴이 풀려는 문제예요.</p></div>
+  <p>그런데 1번에서 본 성질이 발목을 잡아요. 실행을 중간에 멈추고 스레드를 떠나려면, 그 스레드에 붙어 있던 <strong>스택 프레임을 비워야</strong> 해요. 비우는 순간 — 지역변수도, "어느 줄까지 했는지"도 <strong>전부 사라지죠.</strong></p>
+  <div class="why"><span class="wl">핵심 질문</span>스레드를 돌려주려면 스택 프레임을 비워야 하는데, 그러면 멈춘 위치와 지역변수를 잃는다. <strong>그럼 그 상태를 — 떠나기 전에 — 어디다 보관하지?</strong></p></div>
+  <p class="bridge">이 질문 하나에 대한 대답이 바로 Continuation이에요.</p>
+</section>
+
+<section id="dc-idea" class="sec">
+  <div class="sec-head"><span class="num">03</span><h2>핵심 아이디어 — 스택 프레임을 힙으로 들어올리기</h2></div>
+  <p class="lead">대답은 의외로 단순해요. 사라질 스택 프레임의 <strong>내용을, 사라지지 않는 곳(힙)에 객체로 옮겨 담는</strong> 거예요. 그 객체가 <strong>Continuation</strong>이에요.</p>
+  <p>스택은 스레드와 운명을 같이하지만, <strong>힙은 스레드와 무관하게 살아남아요</strong>(GC가 거두기 전까지). 그래서 멈추기 직전에 "이어서 하려면 꼭 필요한 것"만 힙 객체에 담아두면, 스레드는 안심하고 떠날 수 있어요 — 나중에 이 객체만 다시 집으면 이어갈 수 있으니까요.</p>
+  <div class="mm"><span class="ml">한 줄 멘탈 모델</span><b>Continuation = 힙으로 이사한 스택 프레임.</b> 게임의 세이브 포인트, 책에 끼운 책갈피라고 생각하면 딱 맞아요 — "여기까지 했고(위치), 손에 뭘 들고 있었는지(지역변수), 끝나면 누구에게 돌려줄지(호출자)"를 적어둔 쪽지.</div>
+  <p>그럼 멈추고 → 떠나고 → 이어지는 과정을 한 번 눌러가며 볼게요. 오른쪽 힙에 Continuation이 어떻게 생겼다, 스레드가 어떻게 떠났다 돌아오는지를 보세요.</p>
+
+  <div class="stepper" id="dc-step">
+    <div class="sbar"><button class="btn" data-a="prev">← 이전</button><button class="btn" data-a="next">다음 →</button><span class="scount" data-e="count"></span></div>
+    <pre class="code" data-e="code"></pre>
+    <div class="desc" data-e="desc"></div>
+    <div class="cols">
+      <div><div class="zlabel">메인 스레드</div><div class="zone center" data-e="thread"></div></div>
+      <div><div class="zlabel">힙의 Continuation 객체</div><div class="zone center" data-e="cont"></div></div>
+    </div>
+  </div>
+  <p class="cap">색의 뜻: 보라(<span style="color:var(--purple-600)">busy</span>) = 스레드가 이 코루틴을 실행 중, 회색(free) = 풀려나 다른 일 하는 중. 청록 박스 = 힙에 살아있는 Continuation.</p>
+</section>
+
+<section id="dc-machine" class="sec">
+  <div class="sec-head"><span class="num">04</span><h2>컴파일러가 몰래 하는 일 — 상태 기계</h2></div>
+  <p class="lead">그럼 "다음 줄부터 이어서"는 어떻게 구현될까요? 컴파일러가 <code class="inl">suspend</code> 함수를 <strong>상태 기계</strong>로 바꿔치기해요. 우리가 짠 순차 코드가, 사실은 "label로 어디부터 시작할지 정하는" 코드로 변신하는 거예요.</p>
+  <p>두 가지가 추가돼요. ① <code class="inl">suspend</code> 함수에 <strong>숨은 <code class="inl">Continuation</code> 파라미터</strong>가 하나 더 붙고(이걸 CPS — Continuation Passing Style 변환이라 불러요), ② 함수 본문이 <code class="inl">label</code> 값으로 분기하는 <code class="inl">when</code> 문으로 바뀌어요.</p>
+  <pre class="snippet"><span class="cm">// 우리가 쓴 코드</span>
+suspend fun loadUser(): User {
+    val token = auth()          <span class="cm">// 중단점 1</span>
+    val user  = api.get(token)  <span class="cm">// 중단점 2</span>
+    return user
+}
+
+<span class="cm">// 컴파일러가 만드는 것 (개념적으로)</span>
+class LoadUserCont : Continuation {
+    var label = 0               <span class="cm">// ① 다음에 어디부터?  ← 책갈피</span>
+    var token: String? = null   <span class="cm">// ② 중단을 넘어 살아남을 지역변수</span>
+    val completion              <span class="cm">// ③ 끝나면 결과 돌려줄 '호출한 쪽'</span>
+
+    fun resumeWith(result) {    <span class="cm">// 재개되면 여기로 들어와 label로 분기</span>
+        when (label) {
+            0 -&gt; { label = 1; auth(this) }                 <span class="cm">// 중단 → COROUTINE_SUSPENDED 반환</span>
+            1 -&gt; { token = result; label = 2; api.get(token, this) }
+            2 -&gt; { completion.resumeWith(result) }         <span class="cm">// user를 호출자에게 반환</span>
+        }
+    }
+}</pre>
+  <p>보면 Continuation 객체가 03번의 "쪽지" 그대로예요 — <code class="inl">label</code>(위치), <code class="inl">token</code>(지역변수), <code class="inl">completion</code>(돌아갈 곳). 재개될 때마다 <code class="inl">resumeWith</code>로 들어와 <code class="inl">label</code>을 보고 "아, 1번부터 하면 되는구나" 하고 점프하는 거죠.</p>
+  <details class="reveal">
+    <summary><span class="qm">확인</span><span>같은 코루틴이 두 번 중단(auth, api.get)되는데, Continuation 객체도 두 개 만들어질까?</span><span class="hint">눌러서 확인</span></summary>
+    <div class="ans">아니에요. <strong>한 함수의 여러 중단점은 보통 같은 Continuation 인스턴스 하나를 재사용</strong>해요 — 매번 <code class="inl">label</code> 값만 0→1→2로 갱신하면서요. 그래서 위 코드에도 객체는 <code class="inl">LoadUserCont</code> 하나뿐이에요. (여러 개가 되는 건 <em>다른 suspend 함수를 또 호출</em>할 때예요 — 다음 섹션.)</div>
+  </details>
+</section>
+
+<section id="dc-chain" class="sec">
+  <div class="sec-head"><span class="num">05</span><h2>겹쳐 부르면 — 힙에 쌓이는 콜스택</h2></div>
+  <p class="lead">그럼 suspend 함수가 또 다른 suspend 함수를 부르면? 그쪽도 <strong>자기 Continuation</strong>을 만들고, "끝나면 너에게 돌려줄게"라며 <code class="inl">completion</code> 참조로 호출한 쪽을 가리켜요. 이렇게 <strong>사슬</strong>이 생겨요.</p>
+  <p>가장 안쪽 함수가 끝나면 자기 <code class="inl">completion</code>(=바깥 Continuation)의 <code class="inl">resumeWith</code>를 부르고, 그게 또 그 바깥을… 이렇게 결과가 <strong>안에서 바깥으로 거슬러 올라와요.</strong></p>
+  <div class="mm"><span class="ml">대응 관계</span>일반 함수는 호출이 겹치면 <b>스택에 프레임이 쌓이죠</b>. suspend 함수는 호출이 겹치면 <b>힙에 Continuation이 completion 사슬로 쌓여요.</b> 그래서 한 줄로 — <b>Continuation 사슬 = 힙에 올라간 콜스택</b>이에요. 스택이 하던 일을, 멈출 수 있도록 힙으로 옮겨놓은 것뿐이에요.</div>
+</section>
+
+<section id="dc-suspend-resume" class="sec">
+  <div class="sec-head"><span class="num">06</span><h2>멈춤과 이어짐의 실제 신호</h2></div>
+  <p class="lead">"멈춘다"가 코드 레벨에서 뭘 뜻하는지 마지막으로 또렷이 해둘게요.</p>
+  <p>실제로 중단해야 하는 지점에서 함수는 특별한 표시값 <code class="inl">COROUTINE_SUSPENDED</code>를 <strong>반환</strong>해요. 이걸 받은 호출 체계는 "아, 얘는 지금 멈췄구나" 하고 <strong>스레드의 스택을 풀어</strong> 스레드를 풀로 돌려보내요(02번에서 원하던 그것!). 상태는 이미 힙 Continuation에 있으니 잃을 게 없죠.</p>
+  <p>그동안 그 Continuation은 <strong>나중에 깨워줄 누군가</strong>가 참조로 쥐고 있어요 — OkHttp의 응답 콜백, <code class="inl">delay</code>의 타이머, 디스패처의 큐 같은 것들이요. 작업이 끝나면 그쪽이 <code class="inl">continuation.resumeWith(결과)</code>를 호출하고, 디스패처가 적절한 스레드(같은 Main일 수도, IO의 다른 스레드일 수도)를 골라 그 Continuation을 다시 실행해요. 그러면 <code class="inl">resumeWith</code>가 저장된 <code class="inl">label</code>로 분기해, 지역변수를 복원하고 그 위치부터 이어가요.</p>
+  <details class="reveal">
+    <summary><span class="qm">확인</span><span>재개될 때, 멈추기 전과 <strong>같은 스레드</strong>에서 이어진다고 보장될까?</span><span class="hint">눌러서 확인</span></summary>
+    <div class="ans">보장되지 않아요. 재개 스레드는 <strong>그때의 디스패처가 정해요.</strong> <code class="inl">Dispatchers.Main</code>이면 다시 메인에서, <code class="inl">IO</code>면 풀의 아무 스레드에서 이어질 수 있어요. 상태가 스레드가 아니라 <strong>힙의 Continuation에</strong> 들어 있기 때문에 가능한 일이에요 — 스레드가 바뀌어도 "쪽지"만 있으면 이어갈 수 있죠. 이게 코루틴이 스레드와 느슨하게 묶이는 핵심이에요.</div>
+  </details>
+</section>
+
+<section id="dc-gc" class="sec">
+  <div class="sec-head"><span class="num">07</span><h2>그래서 GC — 왜 안 사라지고, 언제 사라지나</h2></div>
+  <p class="lead">"중단된 코루틴은 그냥 힙에 떠다니다 사라지나?"라는 의문이 자연스럽게 생겨요. 답은 메모리 규칙 그대로예요 — <strong>누가 가리키면 살고, 아무도 안 가리키면 거둬져요.</strong></p>
+  <p>일하는(또는 멈춰 기다리는) 코루틴의 Continuation은 <strong>깨워줄 무언가</strong>(콜백·타이머·큐)나 <strong>부모 Job</strong>이 참조로 쥐고 있어요. 그래서 GC root에서 도달 가능 → 힙에 그대로 남아요. <em>일하는 동안엔 수거되지 않는다</em>는 뜻이죠.</p>
+  <p>반대로 코루틴이 끝나거나 취소되면, 사슬의 안쪽 Continuation은 바깥을 resume한 뒤 더 이상 아무도 안 가리키게 되고, 깨워줄 작업도 사라져요. <strong>도달 불가 → GC 대상.</strong></p>
+  <div class="why"><span class="wl">자주 헷갈리는 인과</span>"진입 루트를 만들어줘야 코루틴이 안 사라진다"가 아니에요. <strong>인과가 반대예요.</strong> 일하는 코루틴은 이미 도달 가능해서 안 사라져요. 진짜 위험은 <strong>안 사라지는 것</strong> — 부모가 없는 <code class="inl">GlobalScope</code> 코루틴은 화면이 죽어도 아무도 안 끊어줘서 계속 돌아요(누수). 구조적 동시성은 "살리는" 장치가 아니라 "필요 없어지면 줄을 끊어 GC되게" 하는 장치예요.</p></div>
+</section>
+
+<section id="dc-misconception" class="sec">
+  <div class="sec-head"><span class="num">08</span><h2>가장 흔한 오해 — suspend ≠ 논블로킹</h2></div>
+  <p class="lead">여기까지 오면 이 오해가 저절로 풀려요. 많은 사람이 "<code class="inl">suspend</code>를 붙이면 알아서 논블로킹이 된다"고 생각하는데, <strong>틀려요.</strong></p>
+  <p><code class="inl">suspend</code>는 그저 "이 함수는 <strong>중단될 수 있다</strong>(=Continuation을 받을 수 있다)"는 표시일 뿐이에요. 실제로 스레드를 풀어주는 건 안에서 <strong>진짜 중단 지점</strong>을 만날 때(예: <code class="inl">delay</code>, 다른 suspend 호출)예요. 중단 지점 없이 스레드를 붙잡고 일하면, suspend 함수여도 그 스레드는 그대로 막혀요.</p>
+  <pre class="snippet">suspend fun bad() {
+    Thread.sleep(3000)   <span class="cm no">// suspend여도 스레드를 그대로 3초 막음 — 논블로킹 아님!</span>
+}
+suspend fun good() {
+    delay(3000)          <span class="cm ok">// 진짜 중단 지점 — Continuation 저장하고 스레드를 풀어줌</span>
+}</pre>
+  <p><code class="inl">Thread.sleep</code>은 스레드를 붙잡고 자버려요(스택에 박힌 채). <code class="inl">delay</code>는 우리가 본 그대로 — 타이머에 Continuation을 맡기고 스레드를 놓아줘요. 그래서 외워야 할 한 줄: <strong>논블로킹은 키워드가 아니라 "안의 내용"이 만든다.</strong></p>
+</section>
+
+<section id="dc-recap" class="sec">
+  <div class="sec-head"><span class="num">09</span><h2>한 장으로 — 머릿속에 남길 그림</h2></div>
+  <p class="lead">처음의 두 줄 씨앗에서 여기까지 왔어요. 전체를 하나의 그림으로 묶어볼게요.</p>
+  <ol style="font-size:14.5px;line-height:1.9;color:var(--muted);padding-left:20px">
+    <li>함수는 <strong>스택 프레임</strong>(지역변수 + 위치)에서 돌고, 스택은 스레드에 붙어 있다.</li>
+    <li>메인 스레드는 하나뿐 — 기다리며 막으면 화면이 언다. 그래서 <strong>기다리는 동안 스레드를 돌려주고</strong> 싶다.</li>
+    <li>돌려주려면 프레임을 비워야 하고, 그럼 상태를 잃는다 → 떠나기 전에 <strong>힙의 Continuation 객체</strong>에 옮겨 담는다.</li>
+    <li>컴파일러가 suspend 함수를 <strong>label로 분기하는 상태 기계</strong>로 바꿔, Continuation의 <code class="inl">label</code>·지역변수·completion으로 멈춤과 재개를 구현한다.</li>
+    <li>겹쳐 부르면 Continuation이 <strong>completion 사슬</strong>로 쌓인다 = 힙에 올라간 콜스택.</li>
+    <li>깨워줄 주체가 <code class="inl">resumeWith</code>를 부르면, 디스패처가 고른 스레드(꼭 같은 스레드일 필요 없음)가 저장된 위치부터 이어간다.</li>
+    <li>참조가 있으면 살고, 끝나서 참조가 끊기면 GC된다. 위험은 사라지는 게 아니라 <strong>안 끊겨서 안 사라지는 것</strong>(누수).</li>
+  </ol>
+  <div class="mm"><span class="ml">최종 멘탈 모델</span><b>Continuation은 힙으로 이사한, 잠시 주차해 둘 수 있는 스택 프레임이다.</b> 일반 프레임은 스레드와 운명을 같이하지만, 이 프레임은 힙 객체로 떠서 스레드와 분리된다 — 그래서 스레드 하나가 코루틴 수천 개를 번갈아 태울 수 있고, 이게 코루틴이 스레드보다 가벼운 진짜 이유다.</div>
+  <details class="reveal">
+    <summary><span class="qm">마지막 확인</span><span>왜 "코루틴은 경량 스레드"라는 말이 절반만 맞을까?</span><span class="hint">눌러서 확인</span></summary>
+    <div class="ans">코루틴은 <strong>스레드가 아니라 객체</strong>예요. OS가 관리하는 스레드를 새로 만드는 게 아니라, 기존 스레드 위에서 <strong>Continuation(힙 객체)을 번갈아 태우는</strong> 방식이에요. "경량"인 건 맞지만, 그건 <em>가벼운 스레드를 새로 만든다</em>는 뜻이 아니라 <em>스레드를 새로 안 만들고 객체로 갈아끼운다</em>는 뜻이에요. 그래서 적은 스레드로 수천 개를 동시에 굴릴 수 있는 거죠.</div>
+  </details>
+  <p class="bridge">이 결이 괜찮으면 — 같은 방식으로 "구조적 동시성", "디스패처는 왜 개수가 다른가", "Flow의 cold/hot" 같은 주제도 만들 수 있어요. 더 깊은 레퍼런스는 <a class="ref" href="part2-coroutine.html#s15">→ 2부 05 Continuation</a> <a class="ref" href="part2-coroutine.html#s16">→ 06 구조적 동시성</a>.</p>
+</section>
+
+</main>
+</div>
+<footer>안드로이드 학습 정리 · 딥다이브 시범 · 이해 완료 표시는 브라우저에 저장됩니다.</footer>
+
+<script>
+/* 이 페이지 전용 인라인 스텝퍼 (app.js와 충돌 없게 별도 id) */
+(function(){
+  function esc(s){return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");}
+  var LINES=[
+    "suspend fun loadUser(): User {",
+    "    val token = auth()          // 네트워크",
+    "    val user  = api.get(token)",
+    "    return user",
+    "}"
+  ];
+  var STEPS=[
+    {hl:[0],th:{t:"Main",s:"loadUser() 실행 시작",busy:true},cont:null,
+     d:"메인 스레드가 함수를 실행해요. 스택에 프레임 한 장(지역변수 자리 + 위치). 힙엔 아직 Continuation이 없어요."},
+    {hl:[1],th:{t:"Main",s:"auth() — 여기서 멈춰야 함",busy:true},cont:null,
+     d:"auth()는 네트워크라 시간이 걸려요. 결과를 기다리며 메인을 붙잡으면 화면이 얼죠. 그래서 멈추고 스레드를 떠나야 해요 — 그런데 떠나면 프레임이 사라지는데?"},
+    {hl:[1],th:{t:"Main",s:"상태를 Continuation에 저장",busy:true},cont:{live:true},
+     d:"떠나기 직전, 살아남을 것 — token이 들어올 자리와 '다음엔 2번 줄부터'라는 위치 — 를 Continuation 객체에 담아 힙에 올려요. 그리고 COROUTINE_SUSPENDED를 반환."},
+    {hl:[],th:{t:"—",s:"풀려나 다른 일 처리 (화면 안 멈춤)",busy:false},cont:{live:true},
+     d:"메인 스레드는 프레임을 비우고 풀로 돌아가 입력·그리기 같은 다른 일을 해요. 상태는 이미 힙에 있으니 잃을 게 없어요. '스레드가 나간' 상태."},
+    {hl:[],th:{t:"—",s:"대기 — 네트워크 진행 중",busy:false},cont:{live:true,ready:true},
+     d:"응답이 도착하면, 그걸 기다리던 쪽(OkHttp 콜백 등)이 쥐고 있던 continuation.resumeWith(token)을 호출해요. 디스패처가 'Main에서 이어 실행하라'고 스케줄."},
+    {hl:[2],th:{t:"Main",s:"Continuation 집어 재개",busy:true},cont:{live:true},
+     d:"디스패처가 보낸 스레드가 저장된 위치(2번 줄)와 token을 꺼내 그 지점부터 이어 실행. label로 분기해 지역변수를 복원하는 거예요. '스레드가 돌아온' 셈."},
+    {hl:[3],th:{t:"Main",s:"완료 → 결과 반환",busy:true},cont:{dead:true},
+     d:"함수가 끝나 결과를 호출한 쪽(completion)으로 돌려줘요. 이제 이 Continuation을 아무도 안 가리켜 도달 불가 → GC 대상."}
+  ];
+  var root=document.getElementById('dc-step'); if(!root) return;
+  var el={}; root.querySelectorAll('[data-e]').forEach(function(n){el[n.getAttribute('data-e')]=n;});
+  var i=0;
+  function draw(){
+    var s=STEPS[i];
+    el.code.innerHTML=LINES.map(function(ln,idx){
+      return '<div class="ln'+(s.hl.indexOf(idx)>-1?' on':'')+'">'+(esc(ln)||'&nbsp;')+'</div>';
+    }).join('');
+    el.desc.textContent=s.d;
+    el.count.textContent=(i+1)+' / '+STEPS.length;
+    el.thread.innerHTML='<div class="chip '+(s.th.busy?'busy':'free')+'"><div>'+esc(s.th.t)+'</div><div class="s2">'+esc(s.th.s)+'</div></div>';
+    if(!s.cont){ el.cont.innerHTML='<div class="muted-empty">아직 없음</div>'; }
+    else{
+      el.cont.innerHTML='<div class="contbox'+(s.cont.dead?' dead':'')+'">'+
+        '<div class="ct">Continuation (힙)</div>'+
+        '<div class="cf">token 자리 (예약)</div>'+
+        '<div class="cf">다음 위치: 2번 줄</div>'+
+        (s.cont.ready?'<div class="cn">resumeWith(token) 준비됨</div>':'')+
+        (s.cont.dead?'<div class="cn">참조 없음 · GC 대상</div>':'')+'</div>';
+    }
+    root.querySelector('[data-a=prev]').disabled=i===0;
+    root.querySelector('[data-a=next]').disabled=i===STEPS.length-1;
+  }
+  root.querySelector('[data-a=next]').addEventListener('click',function(){if(i<STEPS.length-1){i++;draw();}});
+  root.querySelector('[data-a=prev]').addEventListener('click',function(){if(i>0){i--;draw();}});
+  draw();
+})();
+</script>
+<script>window.PAGE_SECS=[
+{id:'dc-start',num:'01',t:'출발점 — 스레드·스택',g:'딥다이브 · Continuation'},
+{id:'dc-problem',num:'02',t:'문제 — 메인 스레드 하나'},
+{id:'dc-idea',num:'03',t:'핵심 아이디어'},
+{id:'dc-machine',num:'04',t:'상태 기계'},
+{id:'dc-chain',num:'05',t:'completion 사슬'},
+{id:'dc-suspend-resume',num:'06',t:'멈춤·이어짐 신호'},
+{id:'dc-gc',num:'07',t:'GC 연결'},
+{id:'dc-misconception',num:'08',t:'suspend ≠ 논블로킹'},
+{id:'dc-recap',num:'09',t:'한 장으로 정리'}
+];window.DONE_KEY="android-study-deep-v1";window.HAS_FAQ=false;</script>
+<script src="app.js"></script>
+</div>
+</body>
+</html>

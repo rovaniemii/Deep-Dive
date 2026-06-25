@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>딥다이브 · 리컴포지션을 건너뛰게 (안정성·최적화) — 안드로이드 학습 정리</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+<style>
+.why{border-left:3px solid var(--purple-600);background:var(--purple-50);border-radius:0 10px 10px 0;padding:13px 16px;margin:16px 0;font-size:14.5px;line-height:1.75;color:var(--ink)}
+.why .wl{font-family:var(--mono);font-size:11px;font-weight:600;letter-spacing:.05em;color:var(--purple-600);display:block;margin-bottom:6px}
+.mm{border:1px solid var(--teal-600);background:var(--teal-50);border-radius:12px;padding:15px 18px;margin:18px 0;color:var(--teal-900);line-height:1.7}
+.mm .ml{font-family:var(--mono);font-size:11px;font-weight:600;letter-spacing:.05em;color:var(--teal-600);display:block;margin-bottom:7px}
+.mm b{color:var(--teal-900)}
+details.reveal{border:1px solid var(--border);border-radius:11px;background:var(--surface);margin:11px 0;overflow:hidden}
+details.reveal summary{cursor:pointer;list-style:none;padding:13px 16px;font-size:14px;font-weight:500;color:var(--ink);display:flex;gap:10px;align-items:baseline}
+details.reveal summary::-webkit-details-marker{display:none}
+details.reveal summary .qm{font-family:var(--mono);font-size:12px;font-weight:600;color:var(--purple-600);flex:none}
+details.reveal summary .hint{margin-left:auto;font-size:11px;color:var(--faint);font-weight:400}
+details.reveal[open] summary{border-bottom:1px solid var(--border)}
+details.reveal[open] summary .hint{display:none}
+details.reveal .ans{padding:13px 16px 15px 42px;font-size:14px;color:var(--muted);line-height:1.7}
+details.reveal .ans strong{color:var(--ink);font-weight:500}
+.bridge{font-size:13.5px;color:var(--faint);font-style:italic;margin:18px 0 2px;padding-left:14px;border-left:2px solid var(--border)}
+.recall{font-size:13px;color:var(--muted);background:var(--code-bg);border-radius:9px;padding:11px 14px;margin:14px 0;line-height:1.65}
+.recall b{color:var(--ink);font-weight:500}
+.fix{border:1px solid var(--coral-600);background:var(--coral-50,#FBE7DD);border-radius:10px;padding:11px 14px;margin:12px 0;font-size:13.5px;line-height:1.65;color:var(--ink)}
+.fix .ft{font-family:var(--mono);font-size:11px;font-weight:600;letter-spacing:.04em;color:var(--coral-600);display:block;margin-bottom:5px}
+.scn{font-family:var(--mono);font-size:13px;color:var(--ink);font-weight:500}
+.verdict{margin-top:12px;font-size:14px;font-weight:600}
+.verdict.good{color:var(--teal-600)} .verdict.bad{color:var(--coral-600)} .verdict.recompose{color:var(--purple-600)}
+</style>
+</head>
+<body>
+<aside class="sidenav"><a class="brand" href="index.html">안드로이드 학습 정리<span>ANDROID STUDY</span></a><nav class="sidenav-main"><a href="index.html">개요</a><div class="navcat">메모리</div><a class="sub" href="part1-memory.html">메모리 & 수명</a><div class="navcat">코루틴</div><a class="sub" href="part2-coroutine.html">코루틴 · 동시성</a><a class="sub" href="part3-flow.html">Flow · 상태</a><a class="sub" href="part4-qa.html">Q&amp;A</a><a class="sub" href="deep.html">딥다이브</a><div class="navcat">Compose</div><a class="sub" href="part5-compose.html">Compose · 선언형 UI</a><a class="sub" href="compose-qa.html">Q&amp;A</a><a class="sub cur" href="deep-compose.html">딥다이브</a></nav><nav class="toc"><div class="toc-title">이 페이지</div><ol id="toc"></ol></nav></aside><div class="page">
+<header class="hero">
+<p class="eyebrow">Deep Dive · ★ Compose</p>
+<h1>리컴포지션을 건너뛰게 만들기</h1>
+<p class="lede">리컴포지션이 "낙관적"이라 자주 일어난다는 사실에서 출발해, Compose가 <strong>무엇을 건너뛸지 어떻게 판단하는지</strong>(equals·안정성), <code class="inl">@Stable</code>/<code class="inl">@Immutable</code>이 주는 힌트, <code class="inl">List</code> 함정, <code class="inl">derivedStateOf</code>, 그리고 최적화 총정리까지 한 줄기로 정리해요.</p>
+<div class="ovr"><div class="ovr-top"><b>이해 진행률</b><span id="ovrcount">0 / 0 섹션</span></div><div class="bar"><i id="ovrbar"></i></div></div>
+</header>
+<div class="wrap">
+<main>
+
+<section id="st-start" class="sec">
+  <div class="sec-head"><span class="num">01</span><h2>출발점 — 낙관적이라 자주 일어난다</h2></div>
+  <p class="lead">Compose의 리컴포지션은 <strong>낙관적(optimistic)</strong>이에요. "정말 바뀌었는지" 확정하기 전에 <strong>일단 바뀌었을 가능성만으로 예약</strong>해요. 덕분에 반응은 빠르지만, 그냥 두면 <strong>불필요하게 자주</strong> 일어날 수 있어요.</p>
+  <p>그래서 이를 보완하는 장치가 <strong>건너뛰기(skipping)</strong>예요 — 컴포저블의 <strong>입력값이 이전과 완전히 같으면</strong>, 그 함수의 재실행을 통째로 건너뛰어요. 화면 한 부분만 바뀌었는데 옆 컴포저블까지 다시 그리는 낭비를 막죠.</p>
+  <div class="recall"><b>되짚기.</b> 리컴포지션은 일단 예약(낙관적) → 입력이 같으면 건너뜀(skipping). 그러니 최적화의 본질은 "<b>입력이 같다</b>를 Compose가 확신하게 만드는 것".</div>
+</section>
+
+<section id="st-equals" class="sec">
+  <div class="sec-head"><span class="num">02</span><h2>무엇으로 "같다"를 판단하나 — equals와 참조</h2></div>
+  <p class="lead">"입력이 같은지"를 Compose는 <strong><code class="inl">equals()</code> 결과</strong>로 판단해요. 그래서 <code class="inl">data class</code>가 잘 맞아요 — 값 기반 <code class="inl">equals</code>를 자동 제공하니 "내용이 같으면 같다"가 성립하거든요.</p>
+  <p>문제는 Compose가 성능을 위해 종종 <strong>참조(reference)</strong>로 빠르게 비교한다는 점이에요. 그래서 <strong>참조가 그대로면 "안 바뀌었다"고 보고 건너뛸 수 있어요.</strong> 여기서 함정이 나와요.</p>
+  <div class="why"><span class="wl">함정</span><code class="inl">data class</code> 안의 <code class="inl">List</code>를 <strong>제자리에서(in-place) 수정</strong>하면, 내용은 바뀌었는데 객체 참조는 그대로라 Compose가 "안 바뀜"으로 오판 → <strong>리컴포지션을 건너뛰어 화면이 옛 값에 멈춰요.</strong> 그래서 상태는 늘 <code class="inl">copy()</code>로 <em>새 인스턴스</em>를 만들어 갱신하는 게 안전해요(변경이 또렷이 드러나니까).</p></div>
+</section>
+
+<section id="st-stable" class="sec">
+  <div class="sec-head"><span class="num">03</span><h2>@Stable · @Immutable — 컴파일러에게 주는 약속</h2></div>
+  <p class="lead"><strong>안정적인(stable) 타입</strong>이란 <strong>값이 바뀌었는지 확실히 알 수 있는 타입</strong>이에요. 그래야 Compose가 "값 같으면 건너뛰기"를 믿고 할 수 있죠.</p>
+  <table class="tbl"><thead><tr><th>어노테이션</th><th>약속</th><th>효과</th></tr></thead><tbody>
+  <tr><td><code class="inl">@Stable</code></td><td>변경되면 알림이 가고, 같은 값이면 동일하게 동작</td><td>참조가 바뀌어도 값 같으면 리컴포지션 생략 가능</td></tr>
+  <tr><td><code class="inl">@Immutable</code></td><td>모든 프로퍼티가 <strong>절대 안 바뀜</strong></td><td>더 강한 보장 → 더 적극적으로 생략</td></tr>
+  </tbody></table>
+  <p>기본 타입(Int·String 등)으로만 이뤄진 <code class="inl">data class</code>는 컴파일러가 <strong>자동으로 안정적이라 추론</strong>해서 보통 어노테이션이 필요 없어요. 추론이 안 되는 타입(인터페이스 필드 등)에만 손으로 약속을 달아줘요.</p>
+</section>
+
+<section id="st-list" class="sec">
+  <div class="sec-head"><span class="num">04</span><h2>List 함정 — 왜 기본은 Unstable인가</h2></div>
+  <p class="lead">자주 막히는 곳이에요. <code class="inl">List</code>를 필드로 가진 <code class="inl">data class</code>는 Compose가 기본적으로 <strong>Unstable(불안정)로 간주</strong>해요.</p>
+  <div class="fix"><span class="ft">왜 그런가</span><code class="inl">List</code>는 <strong>인터페이스</strong>라, 실제 구현이 읽기 전용일지 <code class="inl">ArrayList</code>·<code class="inl">MutableList</code>일지 컴파일러가 알 수 없어요. 즉 <strong>참조가 같아도 내용이 몰래 바뀌었을 수 있다</strong>고 봐서, 안전하게 "Unstable"로 처리하고 <em>건너뛰기를 포기</em>해요(매번 리컴포지션). 해결은 둘 — <code class="inl">kotlinx.collections.immutable</code>의 <code class="inl">ImmutableList</code>를 쓰거나, 정말 안 바뀐다면 <code class="inl">@Immutable</code>로 약속해 주는 거예요.</div>
+  <pre class="snippet"><span class="cm">// 기본 List → Unstable (불필요한 리컴포지션)</span>
+data class UiState(val items: List&lt;Item&gt;)
+
+<span class="cm">// 안정적으로</span>
+data class UiState(val items: ImmutableList&lt;Item&gt;)   <span class="cm">// 또는 @Immutable 부착</span></pre>
+</section>
+
+<section id="st-sim" class="sec">
+  <div class="sec-head"><span class="num">05</span><h2>직접 판단해보기 — 건너뛸까, 다시 그릴까</h2></div>
+  <p class="lead">부모가 자식 컴포저블에 넘기는 값이 "어떻게 바뀌었느냐"에 따라 Compose의 판단이 달라져요. 눌러가며 확인해보세요.</p>
+  <div class="stepper" id="st-step">
+    <div class="sbar"><button class="btn" data-a="prev">← 이전</button><button class="btn" data-a="next">다음 →</button><span class="scount" data-e="count"></span></div>
+    <div class="desc" data-e="scn" style="min-height:0;margin-bottom:8px"></div>
+    <div class="desc" data-e="what"></div>
+    <div class="verdict" data-e="verdict"></div>
+  </div>
+  <p class="cap">핵심은 ③ — 내용은 바뀌었는데 참조가 그대로면 Compose가 "안 바뀜"으로 보고 <strong>건너뛰어 화면이 안 갱신</strong>돼요(누락). 그래서 <code class="inl">copy()</code> + 안정적 타입이 필요해요.</p>
+</section>
+
+<section id="st-derived" class="sec">
+  <div class="sec-head"><span class="num">06</span><h2>derivedStateOf — 파생 값은 결과가 바뀔 때만</h2></div>
+  <p class="lead">자주 바뀌는 상태로부터 <strong>계산된 값</strong>이 있을 때, 그 결과가 실제로 바뀔 때만 리컴포지션하도록 막아주는 게 <code class="inl">derivedStateOf</code>예요.</p>
+  <pre class="snippet">val showButton by remember {
+    derivedStateOf { listState.firstVisibleItemIndex &gt; 0 }   <span class="cm">// 결과(true/false)가 바뀔 때만</span>
+}</pre>
+  <p>스크롤 위치는 픽셀마다 끝없이 바뀌지만 "맨 위인가?"의 답(true/false)은 가끔만 바뀌죠. <code class="inl">derivedStateOf</code>로 감싸면 <strong>답이 바뀌는 순간에만</strong> 리컴포지션돼요. <code class="inl">mutableStateOf</code>가 값을 <strong>"소유"</strong>한다면, <code class="inl">derivedStateOf</code>는 다른 값에 <strong>"의존"</strong>하는 거예요.</p>
+  <details class="reveal">
+    <summary><span class="qm">확인</span><span><code class="inl">val x = if (idx &gt; 0) ...</code> 처럼 그냥 계산하면 안 되고 <code class="inl">derivedStateOf</code>를 써야 하는 이유는?</span><span class="hint">눌러서 확인</span></summary>
+    <div class="ans">그냥 계산하면 <code class="inl">idx</code>(스크롤 값)를 읽는 순간 그 값이 바뀔 때마다 <strong>이 컴포저블이 매번 리컴포지션</strong>돼요(픽셀마다). <code class="inl">derivedStateOf</code>로 감싸면 Compose가 "결과가 실제로 달라졌을 때만" 구독자에게 알리므로, 중간 변화는 <strong>흡수되고 결과 변화만</strong> 통과해요. 즉 "자주 바뀌는 입력 → 가끔 바뀌는 출력"을 이어줄 때 쓰는 거예요.</div>
+  </details>
+</section>
+
+<section id="st-optimize" class="sec">
+  <div class="sec-head"><span class="num">07</span><h2>최적화 총정리 — 모두 한 뿌리</h2></div>
+  <p class="lead">리컴포지션 최적화 기법들은 사실 전부 <strong>"입력이 같다를 확신하게, 또는 변경 범위를 좁게"</strong>라는 한 뿌리에서 나와요.</p>
+  <table class="tbl"><thead><tr><th>기법</th><th>무엇을</th></tr></thead><tbody>
+  <tr><td>State Hoisting · 상태 분리</td><td>자주 바뀌는 상태를 <strong>하위로 한정</strong> → 상위가 안 흔들림</td></tr>
+  <tr><td><code class="inl">@Stable</code>/<code class="inl">@Immutable</code></td><td>참조가 달라도 값 같으면 <strong>건너뛰게</strong></td></tr>
+  <tr><td><code class="inl">derivedStateOf</code></td><td>파생 값은 <strong>결과 바뀔 때만</strong></td></tr>
+  <tr><td>람다 안정화</td><td>매번 새로 만들어지는 콜백을 잡아 입력 변동 줄임</td></tr>
+  <tr><td>LazyList <code class="inl">key</code>·<code class="inl">contentType</code></td><td>슬롯 재사용 정확도↑ (위치 바뀌어도 상태 유지)</td></tr>
+  <tr><td>Effect <code class="inl">key</code> 정확히</td><td>필요한 때만 Effect 재실행</td></tr>
+  <tr><td>CompositionLocal 최소화</td><td>참조 바뀌면 트리 전체가 리컴포지션되므로 남용 금지</td></tr>
+  <tr><td><code class="inl">remember</code> 활용</td><td>불필요한 객체 재생성 방지</td></tr>
+  </tbody></table>
+</section>
+
+<section id="st-recap" class="sec">
+  <div class="sec-head"><span class="num">08</span><h2>한 장으로 — 머릿속에 남길 그림</h2></div>
+  <ol style="font-size:14.5px;line-height:1.9;color:var(--muted);padding-left:20px">
+    <li>리컴포지션은 낙관적(일단 예약) → 보완책이 <strong>건너뛰기(입력 같으면 skip)</strong>.</li>
+    <li>"같다" 판단은 <code class="inl">equals</code>·참조 → <strong>in-place 변경은 참조가 같아 누락</strong>(copy로 갱신).</li>
+    <li><code class="inl">@Stable</code>/<code class="inl">@Immutable</code>은 "값 같으면 건너뛰어도 됨"을 컴파일러에 약속.</li>
+    <li><code class="inl">List</code> 필드 data class는 기본 Unstable → <code class="inl">ImmutableList</code>/<code class="inl">@Immutable</code>.</li>
+    <li><code class="inl">derivedStateOf</code> = 자주 바뀌는 입력을 가끔 바뀌는 출력으로.</li>
+  </ol>
+  <div class="mm"><span class="ml">최종 멘탈 모델</span>최적화는 트릭의 모음이 아니라 <b>한 문장의 변주</b>다 — <b>"입력이 안 바뀌었음을 Compose가 확신하게 만들어라."</b> 안정적 타입·copy 갱신·derivedStateOf·상태 분리가 전부 그 확신을 주는 방법이고, 확신이 서면 Compose가 알아서 건너뛴다.</div>
+  <p class="bridge">관련: <a class="ref" href="part5-compose.html#cp-stable">→ 5부 @Stable·안정성</a> <a class="ref" href="part5-compose.html#cp-recompose">→ 5부 리컴포지션</a> <a class="ref" href="part5-compose.html#cp-list">→ 5부 Slot·key·contentType</a></p>
+</section>
+
+</main>
+</div>
+</div>
+<footer>안드로이드 학습 정리 · 딥다이브 · 이해 완료 표시는 브라우저에 저장됩니다.</footer>
+<script>
+(function(){
+  var STEPS=[
+    {scn:"① 같은 값 · 같은 참조",what:"부모가 같은 객체를 그대로 다시 넘김.",verdict:"건너뜀 — 입력이 똑같으니 재실행 불필요",v:"good"},
+    {scn:"② copy()로 새 인스턴스 (내용 동일 · @Stable)",what:"참조는 달라졌지만 equals로 값이 같다고 확인.",verdict:"건너뜀 — 값 같으면 skip (안정적이라 신뢰)",v:"good"},
+    {scn:"③ List를 제자리 수정 (참조 그대로 · Unstable)",what:"내용은 바뀌었는데 참조가 같아 '안 바뀜'으로 오판.",verdict:"리컴포지션 누락! — 화면이 옛 값에 멈춤",v:"bad"},
+    {scn:"④ copy()로 값을 실제로 변경",what:"equals가 다르다고 확인.",verdict:"다시 그림 — 정상 리컴포지션",v:"recompose"}
+  ];
+  var root=document.getElementById('st-step'); if(!root) return;
+  var el={}; root.querySelectorAll('[data-e]').forEach(function(n){el[n.getAttribute('data-e')]=n;});
+  var i=0;
+  function draw(){
+    var s=STEPS[i];
+    el.scn.innerHTML='<span class="scn">'+s.scn+'</span>';
+    el.what.textContent=s.what;
+    el.verdict.className='verdict '+s.v;
+    el.verdict.textContent=s.verdict;
+    el.count.textContent=(i+1)+' / '+STEPS.length;
+    root.querySelector('[data-a=prev]').disabled=i===0;
+    root.querySelector('[data-a=next]').disabled=i===STEPS.length-1;
+  }
+  root.querySelector('[data-a=next]').addEventListener('click',function(){if(i<STEPS.length-1){i++;draw();}});
+  root.querySelector('[data-a=prev]').addEventListener('click',function(){if(i>0){i--;draw();}});
+  draw();
+})();
+</script>
+<script>window.PAGE_SECS=[
+{id:'st-start',num:'01',t:'낙관적 → 건너뛰기',g:'딥다이브 · 안정성·최적화'},
+{id:'st-equals',num:'02',t:'equals와 참조'},
+{id:'st-stable',num:'03',t:'@Stable·@Immutable'},
+{id:'st-list',num:'04',t:'List 함정'},
+{id:'st-sim',num:'05',t:'건너뛸까 다시그릴까'},
+{id:'st-derived',num:'06',t:'derivedStateOf'},
+{id:'st-optimize',num:'07',t:'최적화 총정리'},
+{id:'st-recap',num:'08',t:'한 장으로'}
+];window.DONE_KEY="android-study-deep-v1";window.HAS_FAQ=false;</script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Compose 딥다이브 — 안드로이드 학습 정리</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+<style>
+.hub{padding-bottom:40px}
+</style>
+</head>
+<body>
+<aside class="sidenav"><a class="brand" href="index.html">안드로이드 학습 정리<span>ANDROID STUDY</span></a><nav class="sidenav-main"><a href="index.html">개요</a><div class="navcat">메모리</div><a class="sub" href="part1-memory.html">메모리 & 수명</a><div class="navcat">코루틴</div><a class="sub" href="part2-coroutine.html">코루틴 · 동시성</a><a class="sub" href="part3-flow.html">Flow · 상태</a><a class="sub" href="part4-qa.html">Q&amp;A</a><a class="sub" href="deep.html">딥다이브</a><div class="navcat">Compose</div><a class="sub" href="part5-compose.html">Compose · 선언형 UI</a><a class="sub" href="compose-qa.html">Q&amp;A</a><a class="sub cur" href="deep-compose.html">딥다이브</a></nav></aside><div class="page">
+<header class="hero">
+<p class="eyebrow">Deep Dive · Compose</p>
+<h1>Compose 딥다이브</h1>
+<p class="lede">정의를 먼저 외우는 대신 <em>이미 아는 것에서 출발</em>해 "왜 필요한가 → 어떤 문제 → 어떻게 푸나 → 머릿속 그림"까지 한 주제씩 깊게 파는 Compose 학습 페이지 모음이에요. 클릭 데모와 스스로 답해보는 칸이 함께 있어요. (코루틴·Flow 딥다이브는 <a href="deep.html" style="color:var(--purple-600)">여기</a>)</p>
+</header>
+<div class="hub">
+  <a class="hubcard" href="deep-state-hoisting.html"><div class="pn">딥다이브 · 01</div><h3>상태를 어디 두고 어떻게 흐르게 하나</h3><p>Stateful의 불편 → Stateless → 상태 호스팅 → UDF가 한 줄기로 이어지는 걸 따라가요.</p><div class="topics">UI=f(state) · Stateful/Stateless · 상태 호스팅 · 단방향 데이터 흐름 · 어디까지 올릴까</div></a>
+  <a class="hubcard" href="deep-effect.html"><div class="pn">딥다이브 · 02</div><h3>부수 효과를 안전하게 — Effect API</h3><p>본문은 몇 번 실행될지 모른다는 사실에서, 각 Effect가 어떤 빈틈을 메우는지.</p><div class="topics">LaunchedEffect · DisposableEffect · SideEffect · rememberCoroutineScope · rememberUpdatedState</div></a>
+  <a class="hubcard" href="deep-remember.html"><div class="pn">딥다이브 · 03</div><h3>상태를 기억하고 복원하기</h3><p>리컴포지션·회전·프로세스 죽음 — 무엇이 어디까지 살아남나(생존 표).</p><div class="topics">remember · rememberSaveable · Bundle · Parcelable/@Parcelize · ViewModel · SavedStateHandle</div></a>
+  <a class="hubcard" href="deep-stability.html"><div class="pn">딥다이브 · 04</div><h3>리컴포지션을 건너뛰게 — 안정성·최적화</h3><p>낙관적 리컴포지션을 skip시키는 법. 건너뛸까/다시 그릴까 직접 눌러보기.</p><div class="topics">낙관적·skipping · equals/참조 · @Stable/@Immutable · List 함정 · derivedStateOf · 최적화 총정리</div></a>
+</div>
+<footer>안드로이드 학습 정리 · Compose 딥다이브 · 한 주제씩 깊게.</footer>
+</div>
+</body>
+</html>

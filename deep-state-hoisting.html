@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>딥다이브 · 상태를 어디 두고 어떻게 흐르게 하나 — 안드로이드 학습 정리</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+<style>
+.why{border-left:3px solid var(--purple-600);background:var(--purple-50);border-radius:0 10px 10px 0;padding:13px 16px;margin:16px 0;font-size:14.5px;line-height:1.75;color:var(--ink)}
+.why .wl{font-family:var(--mono);font-size:11px;font-weight:600;letter-spacing:.05em;color:var(--purple-600);display:block;margin-bottom:6px}
+.mm{border:1px solid var(--teal-600);background:var(--teal-50);border-radius:12px;padding:15px 18px;margin:18px 0;color:var(--teal-900);line-height:1.7}
+.mm .ml{font-family:var(--mono);font-size:11px;font-weight:600;letter-spacing:.05em;color:var(--teal-600);display:block;margin-bottom:7px}
+.mm b{color:var(--teal-900)}
+details.reveal{border:1px solid var(--border);border-radius:11px;background:var(--surface);margin:11px 0;overflow:hidden}
+details.reveal summary{cursor:pointer;list-style:none;padding:13px 16px;font-size:14px;font-weight:500;color:var(--ink);display:flex;gap:10px;align-items:baseline}
+details.reveal summary::-webkit-details-marker{display:none}
+details.reveal summary .qm{font-family:var(--mono);font-size:12px;font-weight:600;color:var(--purple-600);flex:none}
+details.reveal summary .hint{margin-left:auto;font-size:11px;color:var(--faint);font-weight:400}
+details.reveal[open] summary{border-bottom:1px solid var(--border)}
+details.reveal[open] summary .hint{display:none}
+details.reveal .ans{padding:13px 16px 15px 42px;font-size:14px;color:var(--muted);line-height:1.7}
+details.reveal .ans strong{color:var(--ink);font-weight:500}
+.bridge{font-size:13.5px;color:var(--faint);font-style:italic;margin:18px 0 2px;padding-left:14px;border-left:2px solid var(--border)}
+.recall{font-size:13px;color:var(--muted);background:var(--code-bg);border-radius:9px;padding:11px 14px;margin:14px 0;line-height:1.65}
+.recall b{color:var(--ink);font-weight:500}
+</style>
+</head>
+<body>
+<aside class="sidenav"><a class="brand" href="index.html">안드로이드 학습 정리<span>ANDROID STUDY</span></a><nav class="sidenav-main"><a href="index.html">개요</a><div class="navcat">메모리</div><a class="sub" href="part1-memory.html">메모리 & 수명</a><div class="navcat">코루틴</div><a class="sub" href="part2-coroutine.html">코루틴 · 동시성</a><a class="sub" href="part3-flow.html">Flow · 상태</a><a class="sub" href="part4-qa.html">Q&amp;A</a><a class="sub" href="deep.html">딥다이브</a><div class="navcat">Compose</div><a class="sub" href="part5-compose.html">Compose · 선언형 UI</a><a class="sub" href="compose-qa.html">Q&amp;A</a><a class="sub cur" href="deep-compose.html">딥다이브</a></nav><nav class="toc"><div class="toc-title">이 페이지</div><ol id="toc"></ol></nav></aside><div class="page">
+<header class="hero">
+<p class="eyebrow">Deep Dive · ★ Compose</p>
+<h1>상태를 어디 두고, 어떻게 흐르게 하나</h1>
+<p class="lede">Stateful이 왜 불편한지에서 출발해 <strong>Stateless → 상태 호스팅 → 단방향 데이터 흐름(UDF)</strong>이 한 줄기로 이어지는 걸 따라가요. 셋은 따로가 아니라 "상태를 한 곳에 두고 예측 가능하게 흐르게 하자"는 하나의 생각이에요.</p>
+<div class="ovr"><div class="ovr-top"><b>이해 진행률</b><span id="ovrcount">0 / 0 섹션</span></div><div class="bar"><i id="ovrbar"></i></div></div>
+</header>
+<div class="wrap">
+<main>
+
+<section id="sh-start" class="sec">
+  <div class="sec-head"><span class="num">01</span><h2>출발점 — UI는 상태의 함수</h2></div>
+  <p class="lead">Compose의 출발은 한 문장이에요 — <strong>UI = f(state)</strong>. 컴포저블은 상태를 받아 화면을 그리고, 상태가 바뀌면 그 부분을 다시 그려요(리컴포지션). 그래서 "무엇을 그릴지"는 전적으로 <strong>상태</strong>가 정해요.</p>
+  <p>그럼 자연스럽게 질문이 하나 생겨요. <strong>그 상태를 누가, 어디서 들고 있어야 할까?</strong> 이 한 질문의 답이 Stateful/Stateless·상태 호스팅·UDF로 펼쳐져요.</p>
+  <div class="recall"><b>되짚기.</b> 화면은 상태에서 나온다. 그러니 "상태를 어디에 두느냐"가 곧 "UI를 어떻게 관리하느냐"다.</div>
+</section>
+
+<section id="sh-stateful" class="sec">
+  <div class="sec-head"><span class="num">02</span><h2>Stateful — 상태를 안에 들면 생기는 불편</h2></div>
+  <p class="lead">가장 쉬운 방법은 컴포저블이 <strong>자기 상태를 직접 들고 관리</strong>하는 거예요(Stateful). 카운터를 보면 자연스러워 보여요.</p>
+  <pre class="snippet">@Composable fun Counter() {
+    var count by remember { mutableStateOf(0) }   <span class="cm">// 상태를 자기 안에 소유</span>
+    Button(onClick = { count++ }) { Text("$count") }
+}</pre>
+  <div class="why"><span class="wl">그런데 곧 불편해져요</span>이 <code class="inl">Counter</code>는 ① 바깥에서 <strong>현재 값을 알 수 없고</strong>(count가 안에 갇힘), ② 부모가 값을 <strong>정해줄 수 없고</strong>(초기값·강제 변경 불가), ③ 같은 count를 <strong>다른 화면과 공유할 수 없고</strong>, ④ 테스트·미리보기 때 <strong>원하는 값으로 띄우기 어려워요.</strong> 상태가 컴포저블 안에 숨었기 때문이에요.</p></div>
+  <p class="bridge">그래서 "상태를 밖으로 꺼내자"는 생각이 나와요.</p>
+</section>
+
+<section id="sh-hoist" class="sec">
+  <div class="sec-head"><span class="num">03</span><h2>Stateless & 상태 호스팅 — 상태를 위로 끌어올리기</h2></div>
+  <p class="lead">해법은 상태를 컴포저블에서 빼서 <strong>호출하는 쪽(상위)으로 끌어올리는</strong> 거예요. 이걸 <strong>상태 호스팅(State Hoisting)</strong>이라 해요. 그러면 컴포저블 자신은 상태를 안 가진 <strong>Stateless</strong>가 돼요.</p>
+  <p>방법은 정해진 패턴이 있어요 — 컴포저블은 ① <strong>현재 값(<code class="inl">value</code>)을 파라미터로 받고</strong>, ② <strong>바꿔달라는 요청(<code class="inl">onValueChange</code> 콜백)을 파라미터로 받아요.</p>
+  <pre class="snippet"><span class="cm">// Stateless — 값은 받고, 바꿈은 위로 요청만</span>
+@Composable fun Counter(count: Int, onIncrement: () -&gt; Unit) {
+    Button(onClick = onIncrement) { Text("$count") }
+}
+
+<span class="cm">// 상태는 호출하는 쪽(상위)이 소유 = 호스팅</span>
+@Composable fun Screen() {
+    var count by remember { mutableStateOf(0) }
+    Counter(count = count, onIncrement = { count++ })
+}</pre>
+  <p>이제 <code class="inl">Counter</code>는 상태에 안 묶여서 <strong>재사용·테스트·미리보기</strong>가 쉬워지고, 상태의 출처가 <code class="inl">Screen</code> 하나로 <strong>명확</strong>해져요. "값은 아래로 주고, 바꿈은 위로 올린다"가 핵심이에요.</p>
+  <div class="recall"><b>패턴.</b> Stateless 컴포저블 = <code class="inl">value</code>(아래로) + <code class="inl">onValueChange</code>(위로). 상태 자체는 상위가 소유(호스팅).</div>
+</section>
+
+<section id="sh-udf" class="sec">
+  <div class="sec-head"><span class="num">04</span><h2>그게 바로 UDF — 단방향 데이터 흐름</h2></div>
+  <p class="lead">방금 한 "값은 아래로, 이벤트는 위로"가 정확히 <strong>단방향 데이터 흐름(UDF, Unidirectional Data Flow)</strong>이에요. 흐름이 한 방향으로만 돌죠.</p>
+  <div class="card-svg">
+    <svg viewBox="0 0 680 200" role="img" aria-label="상태는 아래로, 이벤트는 위로">
+      <defs><marker id="ud" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+      <g class="c-teal"><rect x="240" y="34" width="200" height="52" rx="9" stroke-width="0.5"/><text class="th" x="340" y="56" text-anchor="middle">상위 (Screen / ViewModel)</text><text class="ts" x="340" y="74" text-anchor="middle">상태 소유</text></g>
+      <g class="c-purple"><rect x="240" y="120" width="200" height="52" rx="9" stroke-width="0.5"/><text class="th" x="340" y="142" text-anchor="middle">Stateless Composable</text><text class="ts" x="340" y="160" text-anchor="middle">받은 값으로 그리기만</text></g>
+      <line x1="300" y1="86" x2="300" y2="118" class="arr" marker-end="url(#ud)" stroke="#1D9E75"/>
+      <text class="ts" x="208" y="106" text-anchor="end">value ↓</text>
+      <line x1="380" y1="118" x2="380" y2="86" class="arr" marker-end="url(#ud)" stroke="#534AB7"/>
+      <text class="ts" x="472" y="106" text-anchor="start">event ↑</text>
+    </svg>
+  </div>
+  <div class="why"><span class="wl">왜 한 방향으로 고정하나</span>Compose는 상태 기반으로 UI를 <strong>자동 재구성</strong>해요. 만약 자식이 상태를 직접 바꾸고 부모도 바꾸는 <strong>양방향</strong>이면, "지금 값을 누가 바꿨는지" 추적이 안 돼 잘못된 UI나 리컴포지션 꼬임이 생겨요. 한 방향이면 <strong>상태의 출처가 하나(단일 진실 공급원)</strong>라 흐름이 예측 가능해져요.</p></div>
+</section>
+
+<section id="sh-where" class="sec">
+  <div class="sec-head"><span class="num">05</span><h2>어디까지 끌어올릴까</h2></div>
+  <p class="lead">"위로 올린다"면 끝없이 올릴 순 없어요. 기준은 <strong>그 상태를 읽거나 바꾸는 모든 컴포저블의 '가장 낮은 공통 조상'</strong>까지예요.</p>
+  <table class="tbl"><thead><tr><th>상태 범위</th><th>호스팅 위치</th></tr></thead><tbody>
+  <tr><td>한 컴포저블만 쓰는 순수 UI 상태(펼침 여부 등)</td><td>그 컴포저블 안 <code class="inl">remember</code> (굳이 안 올려도 됨)</td></tr>
+  <tr><td>형제 컴포저블이 공유</td><td>둘의 공통 부모 컴포저블</td></tr>
+  <tr><td>화면 전체·비즈니스 로직·구성 변경에도 유지</td><td><code class="inl">ViewModel</code> (화면 수준 상태 홀더)</td></tr>
+  </tbody></table>
+  <p>복잡한 UI 로직·여러 상태가 얽히면 <strong>상태 홀더 클래스</strong>로 따로 빼기도 해요(<code class="inl">LazyListState</code>, <code class="inl">rememberNavController()</code>가 그 예고, 화면 범위를 넘으면 <code class="inl">ViewModel</code>). 핵심은 "필요한 만큼만, 가장 낮은 공통 위치에" 두는 거예요.</p>
+  <details class="reveal">
+    <summary><span class="qm">확인</span><span>토글(펼침/접힘) 같은 순수 UI 상태도 무조건 ViewModel로 올려야 할까?</span><span class="hint">눌러서 확인</span></summary>
+    <div class="ans">아니에요. <strong>그 컴포저블만 쓰는 일시적 UI 상태는 굳이 올리지 않는 게 좋아요</strong>(그 자리에서 <code class="inl">remember</code>). 다 올리면 ViewModel이 UI 세부에 오염되고 불필요한 결합이 생겨요. 호스팅은 "공유·보존이 필요할 때" 하는 거예요 — 무조건이 아니라 <strong>필요한 만큼.</strong></div>
+  </details>
+</section>
+
+<section id="sh-recap" class="sec">
+  <div class="sec-head"><span class="num">06</span><h2>한 장으로 — 셋은 한 생각</h2></div>
+  <ol style="font-size:14.5px;line-height:1.9;color:var(--muted);padding-left:20px">
+    <li>UI = f(state) → "상태를 어디 두나"가 핵심 질문.</li>
+    <li>Stateful(상태를 안에 들기)은 공유·테스트·제어가 어렵다.</li>
+    <li>그래서 상태를 위로 끌어올리고(<strong>상태 호스팅</strong>), 컴포저블은 <code class="inl">value</code>+<code class="inl">onValueChange</code>를 받는 <strong>Stateless</strong>로.</li>
+    <li>그 모양이 곧 <strong>UDF</strong> — 값은 아래로, 이벤트는 위로. 단일 진실 공급원 → 예측 가능.</li>
+    <li>끌어올리는 높이는 "가장 낮은 공통 조상", 화면을 넘으면 ViewModel.</li>
+  </ol>
+  <div class="mm"><span class="ml">최종 멘탈 모델</span><b>Stateful→Stateless→호스팅→UDF는 단계가 아니라 한 생각의 네 얼굴이다.</b> "상태를 한 곳(위)에 두고, 아래로 흘려보내고, 바꿈은 다시 위로 모은다" — 이 한 흐름이 재사용성·예측 가능성·테스트 용이성을 동시에 준다.</div>
+  <p class="bridge">관련: <a class="ref" href="part5-compose.html#cp-stateful">→ 5부 Stateful/Stateless</a> <a class="ref" href="part5-compose.html#cp-udf">→ 5부 UDF</a> <a class="ref" href="part1-memory.html">→ 1부 단방향 데이터 흐름(메모리 관점)</a></p>
+</section>
+
+</main>
+</div>
+</div>
+<footer>안드로이드 학습 정리 · 딥다이브 · 이해 완료 표시는 브라우저에 저장됩니다.</footer>
+<script>window.PAGE_SECS=[
+{id:'sh-start',num:'01',t:'UI = f(state)',g:'딥다이브 · 상태 호스팅'},
+{id:'sh-stateful',num:'02',t:'Stateful의 불편'},
+{id:'sh-hoist',num:'03',t:'Stateless & 호스팅'},
+{id:'sh-udf',num:'04',t:'그게 바로 UDF'},
+{id:'sh-where',num:'05',t:'어디까지 올릴까'},
+{id:'sh-recap',num:'06',t:'한 장으로'}
+];window.DONE_KEY="android-study-deep-v1";window.HAS_FAQ=false;</script>
+<script src="app.js"></script>
+</body>
+</html>

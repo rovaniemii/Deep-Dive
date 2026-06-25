@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>안드로이드 학습 정리 — 개요</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+<style>
+/* 개요 — 큰 카테고리 분류 */
+.catsec{max-width:1180px;margin:0 auto;padding:0 28px}
+.cat-h{display:flex;align-items:baseline;gap:13px;margin:34px 0 16px;padding-top:24px;border-top:1px solid var(--border);flex-wrap:wrap}
+.catsec:first-of-type .cat-h{border-top:none;padding-top:8px;margin-top:14px}
+.cat-h .n{font-family:var(--mono);font-size:12px;letter-spacing:.14em;color:var(--purple-600)}
+.cat-h h2{font-family:var(--display);font-size:23px;font-weight:600;color:var(--ink);margin:0}
+.cat-h .d{font-size:13.5px;color:var(--muted);margin:0;flex-basis:100%;line-height:1.6}
+.catgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:18px;padding-bottom:8px}
+.catsec:last-of-type .catgrid{padding-bottom:74px}
+</style>
+</head>
+<body>
+<aside class="sidenav"><a class="brand" href="index.html">안드로이드 학습 정리<span>ANDROID STUDY</span></a><nav class="sidenav-main"><a href="index.html" class="cur">개요</a><div class="navcat">메모리</div><a class="sub" href="part1-memory.html">메모리 & 수명</a><div class="navcat">코루틴</div><a class="sub" href="part2-coroutine.html">코루틴 · 동시성</a><a class="sub" href="part3-flow.html">Flow · 상태</a><a class="sub" href="part4-qa.html">Q&amp;A</a><a class="sub" href="deep.html">딥다이브</a><div class="navcat">Compose</div><a class="sub" href="part5-compose.html">Compose · 선언형 UI</a><a class="sub" href="compose-qa.html">Q&amp;A</a><a class="sub" href="deep-compose.html">딥다이브</a></nav></aside><div class="page"><header class="hero">
+<p class="eyebrow">Android Study · Overview</p>
+<h1>안드로이드 메모리 · 코루틴 · Flow</h1>
+<p class="lede">프로세스·스레드에서 시작해 GC·Context·ViewModel을 지나, 코루틴·동시성·Flow까지 한 흐름으로 정리한 자료예요. 크게 <strong>메모리 · 코루틴 · Compose</strong> 세 갈래로 나뉘고, 코루틴·Compose 갈래엔 각각 본문·Q&amp;A·딥다이브가 함께 있어요. 색은 수명을 뜻해요 — 보라는 짧게 사는 것, 청록은 오래 사는 것, 붉은색은 위험/실패예요.</p>
+</header>
+
+<section class="catsec">
+  <div class="cat-h"><span class="n">CATEGORY 01</span><h2>메모리</h2><p class="d">무엇이 오래 살고 짧게 사는가 — 메모리 구조와 객체 수명이 모든 이야기의 바탕이에요.</p></div>
+  <div class="catgrid">
+    <a class="hubcard" href="part1-memory.html"><div class="pn">PART 1</div><h3>메모리 &amp; 수명</h3><p>프로세스·스레드, 스택/힙, GC, 누수, Context, ViewModel, 단방향 데이터 흐름.</p><div class="topics">프로세스·스레드 · 스택/힙 · 박싱 · 메모리 영역 · GC · 누수 · Context · ViewModel · UDF</div></a>
+  </div>
+</section>
+
+<section class="catsec">
+  <div class="cat-h"><span class="n">CATEGORY 02</span><h2>코루틴</h2><p class="d">중단·재개로 비동기를 다루는 코루틴과 그 위에 선 Flow·상태 관리. 본문으로 개념을 쌓고, Q&amp;A로 빠르게 복습하고, 딥다이브로 한 주제를 깊게 파요.</p></div>
+  <div class="catgrid">
+    <a class="hubcard" href="part2-coroutine.html"><div class="pn">PART 2</div><h3>코루틴 &amp; 동시성</h3><p>실행 자원·디스패처·Continuation·구조적 동시성·취소·예외, Context·Scope·Job·빌더.</p><div class="topics">디스패처 · Continuation · 구조적 동시성 · 협력적 취소 · 예외 처리 · Context/Scope/Job · launch·async·runBlocking</div></a>
+    <a class="hubcard" href="part3-flow.html"><div class="pn">PART 3</div><h3>Flow &amp; 상태 관리</h3><p>Flow·연산자·백프레셔·StateFlow/SharedFlow·LiveData 비교·Rx·Lifecycle 안전 수집.</p><div class="topics">Cold/Hot · map·combine·flatMapLatest · launchIn · 백프레셔 · StateFlow/SharedFlow · LiveData · Rx · collectAsStateWithLifecycle</div></a>
+    <a class="hubcard" href="part4-qa.html"><div class="pn">Q&amp;A</div><h3>핵심 Q&amp;A</h3><p>코루틴·Flow 개념을 질문-답 형태로 압축한 복습용. 각 카드에서 더 깊은 본문으로 이어져요.</p><div class="topics">코루틴·Continuation·suspend · Context/Scope/Job · 예외 · Cold/Hot · StateFlow/SharedFlow · 백프레셔 · Rx</div></a>
+    <a class="hubcard" href="deep.html"><div class="pn">DEEP DIVE</div><h3>딥다이브</h3><p>정의 대신 "왜 필요한가"에서 출발해 한 주제를 깊게. 클릭 데모와 스스로 답해보는 칸이 함께 있어요.</p><div class="topics">Continuation · SharedFlow를 StateFlow처럼 ★ · Retrofit 스레드 ★ · 디스패처 개수 ★</div></a>
+  </div>
+</section>
+
+<section class="catsec">
+  <div class="cat-h"><span class="n">CATEGORY 03</span><h2>Compose</h2><p class="d">상태에 따라 UI가 자동 갱신되는 선언형 UI. 그려지는 순서(컴포지션·레이아웃·드로우)와 리컴포지션을 "예측 가능하게" 만드는 한 흐름.</p></div>
+  <div class="catgrid">
+    <a class="hubcard" href="part5-compose.html"><div class="pn">PART 5</div><h3>Compose · 선언형 UI</h3><p>선언형·UDF·Stateful/Stateless부터 3단계 렌더링·생명주기·리컴포지션, 상태(remember·hoisting), Effect API, @Stable·derivedStateOf·Slot까지.</p><div class="topics">선언형·레이어링 · UDF · 그려지는 순서 · 리컴포지션·낙관적·skipping · remember/rememberSaveable · Snapshot · Effect API · @Stable/@Immutable · derivedStateOf · LazyColumn·Slot·key·contentType</div></a>
+    <a class="hubcard" href="compose-qa.html"><div class="pn">Q&amp;A</div><h3>Compose 핵심 Q&amp;A</h3><p>선언형·UDF·리컴포지션·상태·Effect·@Stable을 질문-답으로 압축. 본문·딥다이브로 링크.</p><div class="topics">선언형 · UDF · Stateful/Stateless · 그려지는 순서 · 리컴포지션 · remember · Effect API · @Stable · derivedStateOf</div></a>
+    <a class="hubcard" href="deep-compose.html"><div class="pn">DEEP DIVE</div><h3>Compose 딥다이브</h3><p>상태 호스팅·Effect API·remember·안정성을 "왜 필요한가"부터 클릭 데모와 함께.</p><div class="topics">상태 호스팅·UDF ★ · Effect API ★ · remember/rememberSaveable ★ · @Stable·최적화 ★</div></a>
+  </div>
+</section>
+
+<footer>안드로이드 학습 정리 · 메모리 · 코루틴(본문·Q&amp;A·딥다이브) · Compose.</footer>
+</div>
+</body>
+</html>

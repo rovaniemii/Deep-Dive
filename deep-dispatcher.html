@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>딥다이브 · 디스패처는 왜 개수가 다른가 — 안드로이드 학습 정리</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+<style>
+.why{border-left:3px solid var(--purple-600);background:var(--purple-50);border-radius:0 10px 10px 0;padding:13px 16px;margin:16px 0;font-size:14.5px;line-height:1.75;color:var(--ink)}
+.why .wl{font-family:var(--mono);font-size:11px;font-weight:600;letter-spacing:.05em;color:var(--purple-600);display:block;margin-bottom:6px}
+.mm{border:1px solid var(--teal-600);background:var(--teal-50);border-radius:12px;padding:15px 18px;margin:18px 0;color:var(--teal-900);line-height:1.7}
+.mm .ml{font-family:var(--mono);font-size:11px;font-weight:600;letter-spacing:.05em;color:var(--teal-600);display:block;margin-bottom:7px}
+.mm b{color:var(--teal-900)}
+details.reveal{border:1px solid var(--border);border-radius:11px;background:var(--surface);margin:11px 0;overflow:hidden}
+details.reveal summary{cursor:pointer;list-style:none;padding:13px 16px;font-size:14px;font-weight:500;color:var(--ink);display:flex;gap:10px;align-items:baseline}
+details.reveal summary::-webkit-details-marker{display:none}
+details.reveal summary .qm{font-family:var(--mono);font-size:12px;font-weight:600;color:var(--purple-600);flex:none}
+details.reveal summary .hint{margin-left:auto;font-size:11px;color:var(--faint);font-weight:400}
+details.reveal[open] summary{border-bottom:1px solid var(--border)}
+details.reveal[open] summary .hint{display:none}
+details.reveal .ans{padding:13px 16px 15px 42px;font-size:14px;color:var(--muted);line-height:1.7}
+details.reveal .ans strong{color:var(--ink);font-weight:500}
+.bridge{font-size:13.5px;color:var(--faint);font-style:italic;margin:18px 0 2px;padding-left:14px;border-left:2px solid var(--border)}
+.recall{font-size:13px;color:var(--muted);background:var(--code-bg);border-radius:9px;padding:11px 14px;margin:14px 0;line-height:1.65}
+.recall b{color:var(--ink);font-weight:500}
+/* 스레드 칩 그리드 */
+.tgrid{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin:4px 0 2px}
+.tg{width:20px;height:20px;border-radius:5px;border:1px solid;flex:none}
+.tg.run{background:var(--teal-50);border-color:var(--teal-600)}
+.tg.sw{background:var(--coral-50);border-color:var(--coral-600)}
+.tg.io{background:var(--blue-50);border-color:var(--blue-600)}
+.tgmore{font-size:12px;color:var(--faint);margin-left:3px}
+.tglegend{font-size:11.5px;color:var(--faint);margin-top:8px;display:flex;gap:14px;flex-wrap:wrap}
+.tglegend span{display:inline-flex;align-items:center;gap:5px}
+.tglegend i{width:11px;height:11px;border-radius:3px;border:1px solid;display:inline-block}
+.scn{font-family:var(--display);font-weight:600;font-size:15px;color:var(--ink);margin-bottom:2px}
+.verdict{margin-top:11px;font-size:13.5px;font-weight:500}
+.verdict.good{color:var(--teal-600)} .verdict.bad{color:var(--coral-600)} .verdict.meh{color:var(--gray-600,#6B6A65)}
+</style>
+</head>
+<body>
+<aside class="sidenav"><a class="brand" href="index.html">안드로이드 학습 정리<span>ANDROID STUDY</span></a><nav class="sidenav-main"><a href="index.html">개요</a><div class="navcat">메모리</div><a class="sub" href="part1-memory.html">메모리 & 수명</a><div class="navcat">코루틴</div><a class="sub" href="part2-coroutine.html">코루틴 · 동시성</a><a class="sub" href="part3-flow.html">Flow · 상태</a><a class="sub" href="part4-qa.html">Q&amp;A</a><a class="sub cur" href="deep.html">딥다이브</a><div class="navcat">Compose</div><a class="sub" href="part5-compose.html">Compose · 선언형 UI</a><a class="sub" href="compose-qa.html">Q&amp;A</a><a class="sub" href="deep-compose.html">딥다이브</a></nav><nav class="toc"><div class="toc-title">이 페이지</div><ol id="toc"></ol></nav></aside><div class="page"><header class="hero">
+<p class="eyebrow">Deep Dive · ★ 요청 주제</p>
+<h1>디스패처는 왜 개수가 다른가</h1>
+<p class="lede">같은 "스레드 풀"인데 <code class="inl">Main</code>은 1개, <code class="inl">Default</code>는 코어 수, <code class="inl">IO</code>는 64개예요. 이 개수가 그냥 정해진 숫자가 아니라 <strong>"그 작업이 CPU를 쓰며 일하나, 그냥 기다리나"</strong>에서 나온다는 걸, 스레드 수를 직접 바꿔보며 이해해볼게요.</p>
+<div class="ovr"><div class="ovr-top"><b>이해 진행률</b><span id="ovrcount">0 / 0 섹션</span></div><div class="bar"><i id="ovrbar"></i></div></div>
+</header>
+<div class="wrap">
+<main>
+
+<section id="dp-start" class="sec">
+  <div class="sec-head"><span class="num">01</span><h2>출발점 — 코어와 스레드 풀</h2></div>
+  <p class="lead">개수 이야기를 하려면 두 가지를 먼저 떠올려야 해요. <strong>코어</strong>와 <strong>스레드 풀</strong>이에요.</p>
+  <p><strong>코어</strong>는 한 번에 스레드 <em>하나</em>를 진짜로 실행하는 엔진이에요. 코어가 4개면 같은 순간에 진짜로 동시에 도는 스레드는 최대 4개죠. 스레드가 코어보다 많으면, 운영체제가 짧은 시간 단위로 번갈아 돌려요(이 교체가 <strong>컨텍스트 스위칭</strong> — 상태 저장/복원 비용이 들어요).</p>
+  <p><strong>스레드 풀</strong>은 스레드를 미리 몇 개 만들어 두고 작업이 오면 맡겼다 돌려받아 재사용하는 장치예요. <code class="inl">Dispatchers.Default</code>·<code class="inl">IO</code>가 바로 이런 풀이고요. <strong>"풀에 스레드를 몇 개 둘 것인가"</strong> — 이게 오늘의 질문이에요.</p>
+  <div class="recall"><b>되짚기.</b> 코어 = 동시에 진짜로 도는 스레드 수의 상한. 스레드가 코어보다 많으면 스위칭 비용이 든다. — 이 한 가지가 개수를 정하는 저울이에요.</div>
+</section>
+
+<section id="dp-types" class="sec">
+  <div class="sec-head"><span class="num">02</span><h2>종류와 개수 — 한눈에</h2></div>
+  <p class="lead">코틀린 코루틴의 디스패처는 보통 네 가지예요. 먼저 표로 보고, 다음 섹션부터 <strong>왜 이 개수인지</strong>를 파고들 거예요.</p>
+  <table class="tbl"><thead><tr><th>Dispatcher</th><th>스레드 수</th><th>용도</th></tr></thead><tbody>
+  <tr><td><code class="inl">Main</code></td><td>단 하나 (UI)</td><td>UI 갱신·상태 관찰·가벼운 조율</td></tr>
+  <tr><td><code class="inl">Default</code></td><td>코어 수만큼 (최소 2)</td><td>CPU 무거운 연산(정렬·파싱·이미지 처리)</td></tr>
+  <tr><td><code class="inl">IO</code></td><td>기본 64개까지 확장</td><td>블로킹 I/O(네트워크·디스크·DB)</td></tr>
+  <tr><td><code class="inl">Unconfined</code></td><td>특정 풀 없음</td><td>현재/재개 스레드에서 실행 — 일반 앱 코드 <strong>비추천</strong></td></tr>
+  </tbody></table>
+  <div class="why"><span class="wl">질문</span>셋 다 "스레드 풀"인데 왜 1 / 코어 수 / 64로 제각각일까? 숫자를 외우는 대신, <strong>작업의 성격</strong>에서 그 개수가 어떻게 따라 나오는지 봐요.</p></div>
+</section>
+
+<section id="dp-sim" class="sec">
+  <div class="sec-head"><span class="num">03</span><h2>직접 바꿔보기 — 스레드를 몇 개 둘까</h2></div>
+  <p class="lead">코어 4개짜리 기기를 가정할게요. <strong>같은 코어 수</strong>에서 작업 종류(CPU냐 IO냐)와 스레드 수를 바꾸면 효율이 어떻게 달라지는지 눌러보세요.</p>
+  <div class="stepper" id="dp-step">
+    <div class="sbar"><button class="btn" data-a="prev">← 이전</button><button class="btn" data-a="next">다음 →</button><span class="scount" data-e="count"></span></div>
+    <div class="scn" data-e="scn"></div>
+    <div class="zlabel" data-e="cores" style="margin:6px 0 2px"></div>
+    <div data-e="grid"></div>
+    <div class="tglegend">
+      <span><i style="background:var(--teal-50);border-color:var(--teal-600)"></i>실행 중(코어 점유)</span>
+      <span><i style="background:var(--coral-50);border-color:var(--coral-600)"></i>대기·스위칭(헛수고)</span>
+      <span><i style="background:var(--blue-50);border-color:var(--blue-600)"></i>IO 대기(CPU 거의 안 씀)</span>
+    </div>
+    <div class="verdict" data-e="verdict"></div>
+    <div class="desc" data-e="desc" style="margin-top:10px"></div>
+  </div>
+  <p class="cap">CPU 작업은 코어를 점유하며 "일하고", IO 작업은 대부분 응답을 "기다려요". 이 차이가 적정 스레드 수를 가른다는 걸 눈으로 보세요.</p>
+</section>
+
+<section id="dp-main" class="sec">
+  <div class="sec-head"><span class="num">04</span><h2>Main = 1 — 늘릴 수도, 이유도 없다</h2></div>
+  <p class="lead"><code class="inl">Main</code>이 하나인 건 성능 계산이 아니라 <strong>안전</strong> 때문이에요. UI 스레드는 원래 하나뿐이고, 안드로이드의 뷰(View)는 <strong>스레드 안전하지 않아요</strong>(thread-unsafe).</p>
+  <p>여러 스레드가 동시에 같은 뷰를 만지면 화면 상태가 꼬여요(앞 1부의 race condition을 화면에 부린 꼴). 그래서 UI는 <strong>무조건 이 한 스레드에서만</strong> 만지도록 막아둔 거예요. 늘릴 수도 없고 늘릴 이유도 없어요 — 그래서 정확히 1개.</p>
+</section>
+
+<section id="dp-default" class="sec">
+  <div class="sec-head"><span class="num">05</span><h2>Default = 코어 수 — 더 줘도 소용없다</h2></div>
+  <p class="lead">CPU를 꽉 쓰는 작업(정렬·파싱·이미지 처리)은 <strong>코어가 비는 만큼만</strong> 진짜로 동시에 돌 수 있어요.</p>
+  <p>코어가 4개인데 스레드를 20개 만들면? 결국 <strong>4개만 진짜로 돌고</strong> 나머지 16개는 번갈아 끼어들며 컨텍스트 스위칭 비용만 늘려요. 일은 더 안 되고 오버헤드만 커지죠(03번 두 번째 단계의 빨강 칸). 그래서 "물리적으로 동시에 돌 수 있는 만큼"인 <strong>코어 수</strong>에 맞춰요(최소 2).</p>
+  <div class="why"><span class="wl">한 줄</span>CPU 작업은 스레드를 코어보다 많이 줘도 같이 돌 코어가 없다. 그래서 <strong>Default = 코어 수.</strong></p></div>
+</section>
+
+<section id="dp-io" class="sec">
+  <div class="sec-head"><span class="num">06</span><h2>IO = 64 — 대부분 기다리니까</h2></div>
+  <p class="lead">반대로 IO 작업(네트워크·디스크·DB)은 시간 대부분을 <strong>CPU로 계산하는 게 아니라 기다리며</strong> 보내요. 응답이 올 때까지 그 스레드는 CPU를 거의 안 쓰고 놀죠.</p>
+  <p>그러니 스레드를 넉넉히 둬서, 한 스레드가 응답을 기다리는 동안 다른 스레드들이 <strong>다른 IO를 동시에 진행</strong>하게 하는 게 이득이에요. 요청 64개를 하나씩 줄 세우지 않고 함께 기다릴 수 있죠(03번 마지막 단계). 코어가 4개여도, "CPU를 안 쓰는 대기"는 얼마든지 겹칠 수 있으니까요. 그래서 IO는 기본 <strong>64개</strong>까지 확장돼요.</p>
+  <details class="reveal">
+    <summary><span class="qm">확인</span><span>코어가 4개인데 IO 스레드를 64개나 두면, 스위칭 비용으로 Default처럼 손해 아닐까?</span><span class="hint">눌러서 확인</span></summary>
+    <div class="ans">CPU 작업이라면 그 말이 맞아요. 하지만 IO 스레드는 대부분 <strong>응답을 기다리며 잠들어(blocked) 있어</strong> CPU를 거의 안 써요. 잠든 스레드는 코어를 두고 경쟁하지 않으니, 64개가 있어도 컨텍스트 스위칭이 거의 안 일어나요. 즉 "스레드 수 = 코어 경쟁"이 아니라, <strong>깨어서 CPU를 쓰려는 스레드 수</strong>가 코어 경쟁이에요. IO는 그 수가 적어서 많이 둬도 괜찮은 거죠.</div>
+  </details>
+</section>
+
+<section id="dp-swap" class="sec">
+  <div class="sec-head"><span class="num">07</span><h2>그래서 바꿔 쓰면 손해</h2></div>
+  <p class="lead">개수의 이유를 알면, 디스패처를 용도와 다르게 쓰면 왜 손해인지가 바로 보여요.</p>
+  <table class="tbl"><thead><tr><th>잘못</th><th>무슨 일이</th></tr></thead><tbody>
+  <tr><td>CPU 작업을 <code class="inl">IO</code>에서 (스레드 많음)</td><td>코어는 4개뿐인데 스레드만 잔뜩 → 스위칭 비용만 늘어 느려짐</td></tr>
+  <tr><td>IO 작업을 <code class="inl">Default</code>에서 (스레드 적음)</td><td>스레드들이 다 같이 응답만 기다리며 막혀 → 동시 처리량 급감</td></tr>
+  </tbody></table>
+  <p>그래서 실전에선 <code class="inl">Main</code>에서 코루틴을 시작하고, <strong>무거운 CPU 구간은 <code class="inl">withContext(Default)</code>, 블로킹 IO 구간은 <code class="inl">withContext(IO)</code></strong>로 잠깐 옮겼다 돌아와요. (Retrofit·Room은 알아서 옮기니 그냥 호출 — <a class="ref" href="deep-retrofit.html">→ Retrofit 딥다이브</a>)</p>
+  <pre class="snippet">viewModelScope.launch {                          <span class="cm">// Main</span>
+    val parsed = withContext(Dispatchers.Default) { parseBigJson(raw) }  <span class="cm">// CPU</span>
+    val bytes  = withContext(Dispatchers.IO)      { file.readBytes() }   <span class="cm">// 블로킹 IO</span>
+    render(parsed, bytes)                         <span class="cm">// 자동으로 다시 Main</span>
+}</pre>
+</section>
+
+<section id="dp-recap" class="sec">
+  <div class="sec-head"><span class="num">08</span><h2>한 장으로 — 머릿속에 남길 그림</h2></div>
+  <ol style="font-size:14.5px;line-height:1.9;color:var(--muted);padding-left:20px">
+    <li>코어 = 동시에 진짜로 도는 스레드 수의 상한. 넘치면 스위칭 비용.</li>
+    <li><strong>Main = 1</strong> — 뷰가 스레드 안전하지 않아서. 안전 때문이지 성능이 아님(늘릴 이유 없음).</li>
+    <li><strong>Default = 코어 수</strong> — CPU 작업은 코어보다 많은 스레드가 소용없음(헛 스위칭).</li>
+    <li><strong>IO = 64</strong> — IO는 대부분 대기라 CPU를 안 씀 → 많이 둬서 동시에 기다리는 게 이득.</li>
+    <li>그래서 용도를 바꿔 쓰면 손해. CPU는 <code class="inl">Default</code>, 블로킹 IO는 <code class="inl">IO</code>.</li>
+  </ol>
+  <div class="mm"><span class="ml">최종 멘탈 모델</span>스레드 수를 정하는 진짜 기준은 "스레드가 몇 개냐"가 아니라 <b>"깨어서 CPU를 쓰려는 스레드가 몇 개냐"</b>다. CPU 작업은 전부 깨어 코어를 두고 싸우니 <b>코어 수</b>만큼, IO 작업은 대부분 잠들어 기다리니 <b>넉넉히(64)</b> — 같은 풀이라도 작업의 성격이 개수를 정한다.</div>
+  <p class="bridge">관련: <a class="ref" href="part2-coroutine.html#s14">→ 2부 04 디스패처</a> <a class="ref" href="part2-coroutine.html#s11">→ 01 실행 자원(코어·풀·스케줄러)</a> <a class="ref" href="deep-retrofit.html">→ Retrofit은 왜 스레드 변경이 필요 없나</a></p>
+</section>
+
+</main>
+</div>
+<footer>안드로이드 학습 정리 · 딥다이브 · 이해 완료 표시는 브라우저에 저장됩니다.</footer>
+
+<script>
+(function(){
+  var STEPS=[
+    {scn:"CPU 작업 · 스레드 4개 (= 코어 수)",cpu:true,threads:4,cores:4,
+     verdict:"꽉 맞음 — 코어를 낭비도 과부하도 없이 사용",v:"good",
+     d:"코어 4개를 스레드 4개가 정확히 채워 돌려요. CPU 연산엔 이게 최적이에요."},
+    {scn:"CPU 작업 · 스레드 20개",cpu:true,threads:20,cores:4,
+     verdict:"낭비 — 4개만 진짜 돌고, 16개는 스위칭 헛수고",v:"bad",
+     d:"코어는 4개뿐이라 동시에 4개만 진짜 실행돼요. 나머지는 번갈아 끼어들며 컨텍스트 스위칭 비용만 늘려 오히려 느려져요. 그래서 Default는 '코어 수'에 맞춰요."},
+    {scn:"IO 작업 · 스레드 4개",cpu:false,threads:4,cores:4,
+     verdict:"처리량 낮음 — 동시에 4건만 기다림",v:"meh",
+     d:"IO는 대부분 CPU를 안 쓰고 '기다리는' 시간이에요. 4개가 다 응답을 기다리면 코어는 노는데 동시 처리는 4건뿐 — 스레드를 더 둘 여지가 많아요."},
+    {scn:"IO 작업 · 스레드 64개",cpu:false,threads:64,cores:4,
+     verdict:"처리량 높음 — 64건을 동시에 기다림",v:"good",
+     d:"기다리는 스레드는 CPU를 거의 안 쓰니, 넉넉히 둬서 64건을 동시에 기다리게 해요. 코어가 4개여도 'CPU를 안 쓰는 대기'는 많이 겹칠 수 있거든요. 그래서 IO는 기본 64."}
+  ];
+  var root=document.getElementById('dp-step'); if(!root) return;
+  var el={}; root.querySelectorAll('[data-e]').forEach(function(n){el[n.getAttribute('data-e')]=n;});
+  var i=0;
+  function grid(s){
+    var cap=24, shown=Math.min(s.threads,cap), html='';
+    for(var k=0;k<shown;k++){
+      var cls;
+      if(s.cpu){ cls = (k < Math.min(s.cores,s.threads)) ? 'run' : 'sw'; }
+      else { cls='io'; }
+      html+='<span class="tg '+cls+'"></span>';
+    }
+    if(s.threads>cap) html+='<span class="tgmore">+'+(s.threads-cap)+' 더</span>';
+    return '<div class="tgrid">'+html+'</div>';
+  }
+  function draw(){
+    var s=STEPS[i];
+    el.scn.textContent=s.scn;
+    el.cores.textContent='코어 '+s.cores+'개 · 스레드 '+s.threads+'개';
+    el.grid.innerHTML=grid(s);
+    el.verdict.className='verdict '+s.v;
+    el.verdict.textContent=s.verdict;
+    el.desc.textContent=s.d;
+    el.count.textContent=(i+1)+' / '+STEPS.length;
+    root.querySelector('[data-a=prev]').disabled=i===0;
+    root.querySelector('[data-a=next]').disabled=i===STEPS.length-1;
+  }
+  root.querySelector('[data-a=next]').addEventListener('click',function(){if(i<STEPS.length-1){i++;draw();}});
+  root.querySelector('[data-a=prev]').addEventListener('click',function(){if(i>0){i--;draw();}});
+  draw();
+})();
+</script>
+<script>window.PAGE_SECS=[
+{id:'dp-start',num:'01',t:'출발점 — 코어·스레드 풀',g:'딥다이브 · 디스패처'},
+{id:'dp-types',num:'02',t:'종류와 개수'},
+{id:'dp-sim',num:'03',t:'직접 바꿔보기'},
+{id:'dp-main',num:'04',t:'Main = 1'},
+{id:'dp-default',num:'05',t:'Default = 코어 수'},
+{id:'dp-io',num:'06',t:'IO = 64'},
+{id:'dp-swap',num:'07',t:'바꿔 쓰면 손해'},
+{id:'dp-recap',num:'08',t:'한 장으로 정리'}
+];window.DONE_KEY="android-study-deep-v1";window.HAS_FAQ=false;</script>
+<script src="app.js"></script>
+</div>
+</body>
+</html>

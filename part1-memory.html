@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>메모리 — 안드로이드 학습 정리</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<aside class="sidenav"><a class="brand" href="index.html">안드로이드 학습 정리<span>ANDROID STUDY</span></a><nav class="sidenav-main"><a href="index.html">개요</a><div class="navcat">메모리</div><a class="sub cur" href="part1-memory.html">메모리 & 수명</a><div class="navcat">코루틴</div><a class="sub" href="part2-coroutine.html">코루틴 · 동시성</a><a class="sub" href="part3-flow.html">Flow · 상태</a><a class="sub" href="part4-qa.html">Q&amp;A</a><a class="sub" href="deep.html">딥다이브</a><div class="navcat">Compose</div><a class="sub" href="part5-compose.html">Compose · 선언형 UI</a><a class="sub" href="compose-qa.html">Q&amp;A</a><a class="sub" href="deep-compose.html">딥다이브</a></nav><nav class="toc"><div class="toc-title">이 페이지</div><ol id="toc"></ol></nav></aside><div class="page"><header class="hero">
+<p class="eyebrow">Part 1 · Memory</p>
+<h1>메모리 & 수명</h1>
+<p class="lede">프로세스·스레드에서 GC·Context·ViewModel까지. 색은 수명을 뜻해요 — 보라는 짧게, 청록은 길게 사는 것이에요.</p>
+<div class="ovr"><div class="ovr-top"><b>이해 진행률</b><span id="ovrcount">0 / 0 섹션</span></div><div class="bar"><i id="ovrbar"></i></div></div>
+</header>
+<div class="wrap">
+<main>
+<section id="s1" class="sec">
+  <div class="sec-head"><span class="num">01</span><h2>프로세스 &amp; 스레드</h2></div>
+  <p class="lead">프로세스는 앱이 실행되는 독립된 메모리 공간이에요. 운영체제가 가상 메모리로 각 프로세스를 격리(process isolation)해서, 서로의 메모리를 직접 건드릴 수 없어요. 그래서 같은 주소(예: <code class="inl">0x1000</code>)라도 프로세스마다 물리적으로 다른 곳에 매핑돼요.</p>
+  <p>스레드는 프로세스 안의 실행 흐름이에요. 코드·힙·데이터는 <strong>공유</strong>하고 스택만 스레드마다 따로 가져요. 그래서 프로세스 생성은 비싸고 스레드 생성은 가벼워요.</p>
+  <p>안드로이드에선 앱 하나가 보통 프로세스 하나예요. 그 안에서 Main / IO / Coroutine 스레드들이 돌고, 프로세스끼리는 메모리를 직접 못 나누니 Binder IPC로 통신해요.</p>
+</section>
+
+<section id="s2" class="sec">
+  <div class="sec-head"><span class="num">02</span><h2>스택 &amp; 힙</h2></div>
+  <div class="tags"><span class="tag short">스택 = 스레드별</span><span class="tag long">힙 = 공용</span></div>
+  <p class="lead"><strong>스택</strong>은 한 스레드의 접시 더미 전체, <strong>스택 프레임</strong>은 그 더미에 쌓이는 접시 한 장(함수 호출 한 번의 지역변수·파라미터·return 주소)이에요. 함수를 호출하면 프레임을 위에 쌓고, 끝나면 그 한 장만 치워요. <strong>힙</strong>은 객체가 사는 공용 창고로 모든 스레드가 같이 써요.</p>
+  <p>아래에서 <code class="inl">login()</code>이 <code class="inl">requestUser()</code>를 호출할 때 스택과 힙이 어떻게 변하는지 눌러가며 따라가 보세요.</p>
+
+  <div class="stepper" id="st1">
+    <div class="stepper-bar">
+      <button class="btn" data-act="prev">← 이전</button>
+      <button class="btn" data-act="next">다음 →</button>
+      <span class="step-count" data-el="count"></span>
+    </div>
+    <div class="code" data-el="code"></div>
+    <div class="desc" data-el="desc"></div>
+    <div class="cols">
+      <div><div class="zone-label">스택 (스레드별)</div><div class="zone stack-zone" data-el="stack"></div></div>
+      <div><div class="zone-label">힙 (공용)</div><div class="zone heap-zone" data-el="heap"></div></div>
+    </div>
+  </div>
+</section>
+
+<section id="s3" class="sec">
+  <div class="sec-head"><span class="num">03</span><h2>원시 vs 객체</h2></div>
+  <p class="lead">지역 변수가 원시 타입이면 값 자체가 스택 슬롯에 직접 들어가요(<code class="inl">val userId = 1</code>). 객체면 힙에 객체가 만들어지고, 변수에는 그 주소(참조)만 담겨요(<code class="inl">val token = "abc123"</code>).</p>
+  <p>이렇게 나눈 이유는 셋이에요. <strong>크기</strong>(원시는 고정, 객체는 가변), <strong>수명</strong>(객체는 함수보다 오래 살아야 할 때가 많음), <strong>공유</strong>(여러 변수가 같은 객체를 가리켜야 함).</p>
+
+  <div class="card-svg">
+    <svg viewBox="0 0 680 300" role="img" aria-label="원시 값은 스택 슬롯에 직접, 객체는 힙에 있고 스택엔 참조만 저장됨">
+      <defs><marker id="arA" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+      <rect x="40" y="70" width="300" height="200" rx="10" fill="none" stroke="var(--b)" stroke-width="0.5" stroke-dasharray="6 4"/>
+      <text class="th" x="56" y="96">스택 프레임 (login)</text>
+      <g class="c-purple"><rect x="64" y="116" width="252" height="58" rx="8" stroke-width="0.5"/><text class="th" x="80" y="142">userId = 1</text><text class="ts" x="80" y="160">값이 슬롯에 직접 저장</text></g>
+      <g class="c-teal"><rect x="64" y="190" width="252" height="58" rx="8" stroke-width="0.5"/><text class="th" x="80" y="216">token = @1</text><text class="ts" x="80" y="234">주소(참조)만 저장</text></g>
+      <rect x="400" y="70" width="240" height="200" rx="10" fill="none" stroke="var(--b)" stroke-width="0.5" stroke-dasharray="6 4"/>
+      <text class="th" x="416" y="96">힙 (공용 창고)</text>
+      <g class="c-teal"><rect x="424" y="186" width="196" height="64" rx="8" stroke-width="0.5"/><text class="ts" x="436" y="212">@1</text><text class="th" x="436" y="234">String "abc123"</text></g>
+      <line x1="316" y1="218" x2="422" y2="218" class="arr" marker-end="url(#arA)" stroke="#1D9E75"/>
+    </svg>
+    <p class="cap">값 자체가 곧 변수면 스택, 변수가 주소를 들고 그 대상이 따로 있으면 그건 힙.</p>
+  </div>
+</section>
+
+<section id="s4" class="sec">
+  <div class="sec-head"><span class="num">04</span><h2>박싱 &amp; String pool</h2></div>
+  <p class="lead">코틀린의 <code class="inl">Int</code>는 보통 원시 타입(<code class="inl">int</code>)으로 스택에 가지만, 아래 상황에서는 <code class="inl">Integer</code> 객체로 박싱되어 힙으로 올라가요. 박싱은 값만 옮기는 게 아니라 객체(헤더 + 값)를 통째로 할당하는 거라 비용이 있어요.</p>
+  <table class="tbl">
+    <thead><tr><th>상황</th><th>결과</th><th>예시</th></tr></thead>
+    <tbody>
+      <tr><td>지역 변수</td><td>원시 (스택)</td><td><code class="inl">val n: Int = 1</code></td></tr>
+      <tr><td>nullable</td><td>박싱 (힙)</td><td><code class="inl">val n: Int? = 1</code></td></tr>
+      <tr><td>제네릭 인자</td><td>박싱 (힙)</td><td><code class="inl">List&lt;Int&gt;</code></td></tr>
+      <tr><td>전용 원시 배열</td><td>박싱 안 함</td><td><code class="inl">IntArray</code> → <code class="inl">int[]</code></td></tr>
+    </tbody>
+  </table>
+  <p><code class="inl">List&lt;Int&gt;</code>는 코틀린 정상 문법이지만 속은 <code class="inl">List&lt;Integer&gt;</code>로 박싱돼요. 비교 연산자는 코틀린 기준 <code class="inl">==</code>는 값, <code class="inl">===</code>는 참조예요(자바의 <code class="inl">==</code>는 객체에서 참조 비교라 <code class="inl">127</code>/<code class="inl">128</code> 캐시 함정이 있음).</p>
+  <pre class="snippet">val a: Int? = 127
+val b: Int? = 127
+a === b   <span class="cm">// true  — -128~127은 캐시된 같은 객체</span>
+val c: Int? = 128
+c === Int(128)  <span class="cm">// false — 캐시 밖 → 새 객체 / == 는 값이라 true</span></pre>
+  <p><strong>String pool</strong>은 힙 안의 문자열 리터럴 보관함이에요. 문자열은 불변이라, 같은 리터럴은 풀에 하나만 두고 재사용해요. 그래서 같은 리터럴 둘은 <code class="inl">===</code>가 <code class="inl">true</code>, 런타임에 조립한 문자열은 <code class="inl">false</code>예요.</p>
+</section>
+
+<section id="s5" class="sec">
+  <div class="sec-head"><span class="num">05</span><h2>메모리 영역</h2></div>
+  <p class="lead">실행 중 메모리는 <strong>스레드마다 하나씩</strong> 있는 것과 <strong>모든 스레드가 공유</strong>하는 것으로 나뉘어요. 함수 코드는 메서드 영역에, 호출 프레임과 지역변수는 스택에, 객체는 힙에 살아요.</p>
+
+  <div class="card-svg">
+    <svg viewBox="0 0 680 350" role="img" aria-label="JVM 런타임 데이터 영역: 스레드별 영역과 공유 영역">
+      <rect x="40" y="50" width="600" height="120" rx="12" fill="none" stroke="var(--b)" stroke-width="0.5" stroke-dasharray="6 4"/>
+      <text class="th" x="56" y="76">스레드마다 하나씩 (실행 단위)</text>
+      <g class="c-purple"><rect x="60" y="92" width="170" height="56" rx="8" stroke-width="0.5"/><text class="th" x="145" y="118" text-anchor="middle">PC 레지스터</text><text class="ts" x="145" y="136" text-anchor="middle">실행 위치 기록</text></g>
+      <g class="c-purple"><rect x="246" y="92" width="170" height="56" rx="8" stroke-width="0.5"/><text class="th" x="331" y="118" text-anchor="middle">JVM 스택</text><text class="ts" x="331" y="136" text-anchor="middle">스택 프레임 쌓임</text></g>
+      <g class="c-purple"><rect x="432" y="92" width="170" height="56" rx="8" stroke-width="0.5"/><text class="th" x="517" y="118" text-anchor="middle">네이티브 메서드 스택</text><text class="ts" x="517" y="136" text-anchor="middle">네이티브 호출용</text></g>
+      <rect x="40" y="190" width="600" height="120" rx="12" fill="none" stroke="var(--b)" stroke-width="0.5" stroke-dasharray="6 4"/>
+      <text class="th" x="56" y="216">모든 스레드 공용 (공유)</text>
+      <g class="c-teal"><rect x="60" y="232" width="270" height="56" rx="8" stroke-width="0.5"/><text class="th" x="195" y="258" text-anchor="middle">힙</text><text class="ts" x="195" y="276" text-anchor="middle">객체 · 배열 · String pool</text></g>
+      <g class="c-blue"><rect x="350" y="232" width="270" height="56" rx="8" stroke-width="0.5"/><text class="th" x="485" y="258" text-anchor="middle">메서드 영역</text><text class="ts" x="485" y="276" text-anchor="middle">클래스 정보 · 메서드 코드</text></g>
+    </svg>
+    <p class="cap">메서드 영역은 자바 8 이후 HotSpot에선 Metaspace. 안드로이드는 ART라 구현은 다르지만 이 구분은 그대로 통해요.</p>
+  </div>
+
+  <p>코드가 실행되면서 세 영역이 어떻게 채워지는지 직접 따라가 보세요. 메서드 영역의 코드는 그대로 머물고, 스택 프레임은 호출 때 생겼다 사라지고, 객체와 문자열은 힙에 남아요.</p>
+
+  <div class="stepper" id="st2">
+    <div class="stepper-bar">
+      <button class="btn" data-act="prev">← 이전</button>
+      <button class="btn" data-act="next">다음 →</button>
+      <span class="step-count" data-el="count"></span>
+    </div>
+    <div class="code" data-el="code"></div>
+    <div class="method-strip"><div class="zone-label">메서드 영역 (공용 · 코드 보관)</div><div data-el="method"></div></div>
+    <div class="desc" data-el="desc"></div>
+    <div class="cols">
+      <div><div class="zone-label">스택 (스레드별)</div><div class="zone stack-zone" data-el="stack"></div></div>
+      <div><div class="zone-label">힙 (공용)</div><div class="zone heap-zone" data-el="heap"></div></div>
+    </div>
+  </div>
+</section>
+
+<section id="s6" class="sec">
+  <div class="sec-head"><span class="num">06</span><h2>GC &amp; 도달 가능성</h2></div>
+  <p class="lead"><strong>GC root</strong>는 힙 바깥에 있으면서 힙 안을 가리키는 참조예요. 다른 힙 객체를 거치지 않고 프로그램이 직접 닿는 시작점이라, 런타임이 "무조건 살아있다"고 보장하죠. 스택 지역변수, <code class="inl">static</code> 필드, 네이티브(JNI) 참조, 활성 스레드/모니터가 여기 해당해요.</p>
+
+  <div class="card-svg">
+    <svg viewBox="0 0 680 360" role="img" aria-label="GC root는 힙 바깥에서 힙 안을 가리키는 참조">
+      <defs><marker id="arD" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+      <g class="c-purple"><rect x="40" y="50" width="200" height="48" rx="8" stroke-width="0.5"/><text class="th" x="140" y="79" text-anchor="middle">스택 지역변수</text></g>
+      <g class="c-purple"><rect x="40" y="112" width="200" height="48" rx="8" stroke-width="0.5"/><text class="th" x="140" y="141" text-anchor="middle">static 필드</text></g>
+      <g class="c-purple"><rect x="40" y="174" width="200" height="48" rx="8" stroke-width="0.5"/><text class="th" x="140" y="203" text-anchor="middle">네이티브(JNI) 참조</text></g>
+      <g class="c-purple"><rect x="40" y="236" width="200" height="48" rx="8" stroke-width="0.5"/><text class="th" x="140" y="265" text-anchor="middle">활성 스레드</text></g>
+      <rect x="340" y="40" width="300" height="280" rx="14" fill="none" stroke="var(--b)" stroke-width="0.5" stroke-dasharray="6 4"/>
+      <text class="th" x="360" y="66">힙</text><text class="ts" x="360" y="84">객체 그래프가 사는 곳</text>
+      <g class="c-teal"><rect x="372" y="110" width="90" height="44" rx="8" stroke-width="0.5"/><text class="ts" x="417" y="137" text-anchor="middle">객체</text></g>
+      <g class="c-teal"><rect x="520" y="110" width="90" height="44" rx="8" stroke-width="0.5"/><text class="ts" x="565" y="137" text-anchor="middle">객체</text></g>
+      <g class="c-teal"><rect x="446" y="232" width="90" height="44" rx="8" stroke-width="0.5"/><text class="ts" x="491" y="259" text-anchor="middle">객체</text></g>
+      <line x1="462" y1="132" x2="518" y2="132" class="arr" marker-end="url(#arD)" stroke="#1D9E75"/>
+      <line x1="430" y1="154" x2="478" y2="230" class="arr" marker-end="url(#arD)" stroke="#1D9E75"/>
+      <line x1="242" y1="74" x2="370" y2="120" class="arr" marker-end="url(#arD)" stroke="#534AB7"/>
+      <line x1="242" y1="136" x2="338" y2="136" class="arr" marker-end="url(#arD)" stroke="#534AB7"/>
+      <line x1="242" y1="198" x2="338" y2="180" class="arr" marker-end="url(#arD)" stroke="#534AB7"/>
+      <line x1="242" y1="260" x2="338" y2="220" class="arr" marker-end="url(#arD)" stroke="#534AB7"/>
+    </svg>
+  </div>
+
+  <p>GC는 <strong>mark &amp; sweep</strong>으로 동작해요. root부터 참조를 따라가며 닿는 객체에 "살아있음" 표시를 하고(mark), 표시 안 된 객체를 회수해요(sweep). 아래에서 C와 D는 서로를 가리키지만 어떤 root에서도 못 닿아서 GC 대상이에요 — 개수만 세는 방식이 못 잡는 순환 참조를 도달 가능성은 정확히 잡아요.</p>
+
+  <div class="card-svg">
+    <svg viewBox="0 0 680 350" role="img" aria-label="root에서 닿는 객체는 살아있고, 서로 가리켜도 root에서 못 닿으면 GC 대상">
+      <defs><marker id="arC" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+      <g class="c-purple"><rect x="80" y="40" width="180" height="52" rx="8" stroke-width="0.5"/><text class="th" x="170" y="64" text-anchor="middle">스택 지역변수</text><text class="ts" x="170" y="82" text-anchor="middle">GC Root</text></g>
+      <g class="c-purple"><rect x="300" y="40" width="180" height="52" rx="8" stroke-width="0.5"/><text class="th" x="390" y="64" text-anchor="middle">static 필드</text><text class="ts" x="390" y="82" text-anchor="middle">GC Root</text></g>
+      <g class="c-teal"><rect x="95" y="150" width="150" height="52" rx="8" stroke-width="0.5"/><text class="th" x="170" y="174" text-anchor="middle">객체 A</text><text class="ts" x="170" y="192" text-anchor="middle">살아있음</text></g>
+      <g class="c-teal"><rect x="95" y="255" width="150" height="52" rx="8" stroke-width="0.5"/><text class="th" x="170" y="279" text-anchor="middle">객체 B</text><text class="ts" x="170" y="297" text-anchor="middle">살아있음</text></g>
+      <g class="c-teal"><rect x="315" y="150" width="150" height="52" rx="8" stroke-width="0.5"/><text class="th" x="390" y="174" text-anchor="middle">객체 S</text><text class="ts" x="390" y="192" text-anchor="middle">static이 참조</text></g>
+      <g class="c-gray" opacity="0.7"><rect x="480" y="150" width="150" height="52" rx="8" stroke-width="0.5" stroke-dasharray="5 4"/><text class="th" x="555" y="174" text-anchor="middle">객체 C</text><text class="ts" x="555" y="192" text-anchor="middle">GC 대상</text></g>
+      <g class="c-gray" opacity="0.7"><rect x="480" y="255" width="150" height="52" rx="8" stroke-width="0.5" stroke-dasharray="5 4"/><text class="th" x="555" y="279" text-anchor="middle">객체 D</text><text class="ts" x="555" y="297" text-anchor="middle">GC 대상</text></g>
+      <line x1="170" y1="94" x2="170" y2="148" class="arr" marker-end="url(#arC)" stroke="#1D9E75"/>
+      <line x1="170" y1="204" x2="170" y2="253" class="arr" marker-end="url(#arC)" stroke="#1D9E75"/>
+      <line x1="390" y1="94" x2="390" y2="148" class="arr" marker-end="url(#arC)" stroke="#1D9E75"/>
+      <line x1="530" y1="204" x2="530" y2="253" class="arr" marker-end="url(#arC)" stroke="#888780"/>
+      <line x1="580" y1="253" x2="580" y2="204" class="arr" marker-end="url(#arC)" stroke="#888780"/>
+    </svg>
+  </div>
+</section>
+
+<section id="s7" class="sec">
+  <div class="sec-head"><span class="num">07</span><h2>메모리 누수</h2></div>
+  <div class="tags"><span class="tag warn">누수 = 필요 없는데 아직 root에서 도달 가능</span></div>
+  <p class="lead">메모리 누수는 <strong>더 이상 필요 없는데 아직 GC root에서 도달 가능한 객체</strong>예요. GC 입장에선 "닿으니까 살아있는 거네" 하고 못 버려요. 대표적으로 이미 끝난 <code class="inl">Activity</code>가 살아남는 경우죠.</p>
+  <p>가장 흔한 원인은 <code class="inl">static</code> 필드가 <code class="inl">Activity</code>/<code class="inl">Context</code>를 잡는 경우, 그리고 익명·내부 클래스(<code class="inl">Handler</code>, 리스너, 콜백)가 바깥 <code class="inl">Activity</code>를 캡처한 채 오래 사는 경우예요.</p>
+  <pre class="snippet"><span class="no">// 누수 위험</span>: Handler가 메시지 큐에 남아 있는 동안
+<span class="no">// 익명 Runnable이 바깥 Activity를 계속 참조함</span>
+handler.postDelayed({ updateUi() }, 60_000)</pre>
+  <p>막는 방법은 결국 "필요 없어지면 root와의 줄을 끊어라"예요. <code class="inl">Activity</code> 대신 application context 쓰기, 리스너·옵저버는 <code class="inl">onDestroy</code>에서 해제, 코루틴은 <code class="inl">viewModelScope</code>/<code class="inl">lifecycleScope</code>로 묶기, 필요하면 <code class="inl">WeakReference</code>(도달 경로로 안 쳐서 GC가 수거 가능). 실무에선 LeakCanary가 누수 경로를 자동으로 잡아줘요.</p>
+</section>
+
+<section id="s8" class="sec">
+  <div class="sec-head"><span class="num">08</span><h2>Context</h2></div>
+  <p class="lead">Context는 시스템·앱 자원에 접근하는 손잡이예요(리소스, 시스템 서비스, 화면 띄우기, 파일 접근 등). 의미 있는 구분은 <strong>Application Context</strong>와 <strong>Activity Context</strong>, 둘이에요.</p>
+
+  <div class="card-svg">
+    <svg viewBox="0 0 680 300" role="img" aria-label="Application Context는 앱 전체 수명, Activity Context는 화면별 짧은 수명">
+      <defs><marker id="arE" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+      <g class="c-teal"><rect x="60" y="58" width="560" height="48" rx="8" stroke-width="0.5"/><text class="th" x="340" y="80" text-anchor="middle">Application Context</text><text class="ts" x="340" y="98" text-anchor="middle">앱 프로세스 전체 동안 1개 유지</text></g>
+      <g class="c-purple"><rect x="70" y="140" width="150" height="42" rx="8" stroke-width="0.5"/><text class="ts" x="145" y="166" text-anchor="middle">MainActivity</text></g>
+      <g class="c-purple"><rect x="250" y="140" width="150" height="42" rx="8" stroke-width="0.5"/><text class="ts" x="325" y="166" text-anchor="middle">DetailActivity</text></g>
+      <g class="c-purple"><rect x="430" y="140" width="160" height="42" rx="8" stroke-width="0.5"/><text class="ts" x="510" y="166" text-anchor="middle">SettingsActivity</text></g>
+      <line x1="60" y1="208" x2="624" y2="208" class="arr" marker-end="url(#arE)" stroke="#888780"/>
+      <text class="ts" x="60" y="228">앱 시작</text><text class="ts" x="620" y="228" text-anchor="end">앱 종료</text>
+      <rect x="60" y="246" width="14" height="14" rx="3" class="c-teal" stroke-width="0.5"/><text class="ts" x="82" y="257">Application — 앱 전체 수명, UI/테마 없음</text>
+      <rect x="60" y="268" width="14" height="14" rx="3" class="c-purple" stroke-width="0.5"/><text class="ts" x="82" y="279">Activity — 화면별 짧은 수명, UI/테마 있음</text>
+    </svg>
+  </div>
+
+  <table class="tbl">
+    <thead><tr><th></th><th>Application Context</th><th>Activity Context</th></tr></thead>
+    <tbody>
+      <tr><td>수명</td><td>앱 프로세스 전체</td><td>그 화면 하나</td></tr>
+      <tr><td>UI · 테마</td><td>없음</td><td>있음</td></tr>
+      <tr><td>알맞은 용도</td><td>싱글톤, DB, 라이브러리 초기화</td><td>다이얼로그, 뷰 inflate 등 UI</td></tr>
+    </tbody>
+  </table>
+  <p>긴 수명 자리에 Activity context를 쓰면 화면이 죽어도 못 버려 누수가 나고, UI 자리에 application context를 쓰면 윈도우·테마가 없어 깨져요. 그래서 각각에 맞는 걸 골라 써요.</p>
+</section>
+
+<section id="s9" class="sec">
+  <div class="sec-head"><span class="num">09</span><h2>ViewModel</h2></div>
+  <p class="lead">ViewModel의 수명은 Activity 인스턴스 하나가 아니라 <strong>그 화면의 논리적 수명</strong>이에요. 회전 같은 설정 변경 때 프레임워크가 <code class="inl">ViewModelStore</code>를 유지했다가 새 Activity에 넘겨줘서, 같은 인스턴스를 그대로 다시 받아요.</p>
+
+  <div class="card-svg">
+    <svg viewBox="0 0 680 260" role="img" aria-label="회전 시 Activity 인스턴스는 재생성되지만 ViewModel은 유지됨">
+      <defs><marker id="arF" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+      <g class="c-teal"><rect x="60" y="50" width="560" height="50" rx="8" stroke-width="0.5"/><text class="th" x="340" y="72" text-anchor="middle">ViewModel</text><text class="ts" x="340" y="90" text-anchor="middle">회전을 가로질러 그대로 유지</text></g>
+      <text class="ts" x="340" y="120" text-anchor="middle">화면 회전 (config change)</text>
+      <line x1="340" y1="128" x2="340" y2="200" stroke="#888780" stroke-width="0.5" stroke-dasharray="5 4"/>
+      <g class="c-purple"><rect x="60" y="138" width="265" height="52" rx="8" stroke-width="0.5"/><text class="th" x="192" y="159" text-anchor="middle">Activity 인스턴스 #1</text><text class="ts" x="192" y="177" text-anchor="middle">onDestroy로 파괴</text></g>
+      <g class="c-purple"><rect x="355" y="138" width="265" height="52" rx="8" stroke-width="0.5"/><text class="th" x="487" y="159" text-anchor="middle">Activity 인스턴스 #2</text><text class="ts" x="487" y="177" text-anchor="middle">onCreate로 재생성</text></g>
+      <line x1="60" y1="208" x2="624" y2="208" class="arr" marker-end="url(#arF)" stroke="#888780"/>
+      <text class="ts" x="60" y="226">화면 진입</text><text class="ts" x="620" y="226" text-anchor="end">화면 완전 종료</text>
+    </svg>
+  </div>
+
+  <p>그래서 ViewModel은 <strong>provider를 거쳐</strong> 가져와야 해요. 직접 <code class="inl">new</code> 하면 회전마다 새 객체가 돼요. <code class="inl">by viewModels()</code>나 Compose의 <code class="inl">viewModel()</code>는 요청하는 줄은 다시 실행돼도, 내부에서 기존 인스턴스가 있으면 그대로 반환해요(생성자는 처음 한 번만).</p>
+  <pre class="snippet"><span class="no">val vm = MyViewModel()</span>            <span class="cm">// ❌ 회전마다 새 객체</span>
+<span class="ok">val vm: MyViewModel by viewModels()</span>  <span class="cm">// ✅ store 경유 → 재사용</span></pre>
+  <p><code class="inl">onCleared()</code>는 회전 때가 아니라 화면이 진짜 끝날 때만 불려요. 단 ViewModel은 <strong>프로세스 죽음엔 못 버텨요</strong> — 그건 <code class="inl">SavedStateHandle</code>(저장 번들에 얹힘)이 메꿔요. 그리고 ViewModel은 Activity보다 오래 사니까 <code class="inl">Activity</code> context나 <code class="inl">View</code>는 절대 들면 안 돼요(누수). 앱 수명인 <code class="inl">@ApplicationContext</code>는 안전해요.</p>
+</section>
+
+<section id="s10" class="sec">
+  <div class="sec-head"><span class="num">10</span><h2>단방향 데이터 흐름</h2></div>
+  <p class="lead">ViewModel은 상태를 <code class="inl">StateFlow</code>(또는 <code class="inl">LiveData</code>)로 보관하고, UI는 그걸 관찰해 다시 그려요. 사용자 이벤트는 다시 ViewModel로 올라가고요. 상태는 아래로, 이벤트는 위로 — 이 한 방향 순환이 핵심이에요.</p>
+
+  <div class="card-svg">
+    <svg viewBox="0 0 680 180" role="img" aria-label="ViewModel은 상태를 내려보내고 UI는 관찰해 redraw, 이벤트는 다시 ViewModel로">
+      <defs><marker id="arG" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+      <g class="c-teal"><rect x="60" y="70" width="200" height="64" rx="8" stroke-width="0.5"/><text class="th" x="160" y="96" text-anchor="middle">ViewModel</text><text class="ts" x="160" y="116" text-anchor="middle">StateFlow로 상태 보관</text></g>
+      <g class="c-purple"><rect x="420" y="70" width="200" height="64" rx="8" stroke-width="0.5"/><text class="th" x="520" y="96" text-anchor="middle">Composable UI</text><text class="ts" x="520" y="116" text-anchor="middle">상태 관찰해 redraw</text></g>
+      <text class="ts" x="340" y="82" text-anchor="middle">상태 (state)</text>
+      <line x1="262" y1="92" x2="418" y2="92" class="arr" marker-end="url(#arG)" stroke="#1D9E75"/>
+      <line x1="418" y1="120" x2="262" y2="120" class="arr" marker-end="url(#arG)" stroke="#534AB7"/>
+      <text class="ts" x="340" y="150" text-anchor="middle">이벤트 (event)</text>
+    </svg>
+  </div>
+
+  <p>회전으로 새 UI가 만들어지면 같은 ViewModel의 <code class="inl">StateFlow</code>를 다시 구독해요. <code class="inl">StateFlow</code>는 항상 현재 값을 들고 있어서, 구독하는 순간 곧바로 최신 값을 받아 떠난 그대로 그려요 — 깜빡임도, 재요청도 없이요. <code class="inl">collectAsStateWithLifecycle</code>은 화면이 안 보이면 수집을 멈췄다 재개해서 자원 낭비를 막아줘요.</p>
+</section>
+
+<section id="faq" class="sec">
+<div class="sec-head"><span class="num">✦</span><h2>헷갈렸던 점 다시 정리</h2></div>
+<p class="faq-intro">공부하며 다시 물어봤던 부분들이에요. 오해가 풀리는 지점을 빠르게 다시 짚기 좋아요.</p>
+<div class="faq-item">
+    <div class="q"><span class="qm">Q1</span><span>프로세스가 "독립적으로 할당받았다"는 게 무슨 구조야?</span></div>
+    <div class="a">운영체제가 프로세스마다 <strong>가상 메모리(가상 주소 공간)</strong>를 따로 줘서 격리해요(process isolation). 그래서 같은 주소(예: <code class="inl">0x1000</code>)라도 프로세스마다 물리적으로 다른 곳에 매핑돼, 서로의 메모리를 직접 못 건드려요. <a class="ref" href="#s1">→ 01</a></div>
+  </div>
+
+  <div class="faq-item">
+    <div class="q"><span class="qm">Q2</span><span>스택은 스레드가 만들어, 프로세스가 만들어?</span></div>
+    <div class="a">스택은 <strong>스레드마다 하나</strong>예요. 코드·힙·데이터 영역은 프로세스가 공유하고, 스택만 스레드별로 따로 가져요. 그래서 스레드는 스택만 새로 만들면 돼 가볍고, 프로세스는 전부 새로 만들어 무거워요. <a class="ref" href="#s2">→ 02</a></div>
+  </div>
+
+  <div class="faq-item">
+    <div class="q"><span class="qm">Q3</span><span>왜 <code class="inl">"abc123"</code>은 힙에, <code class="inl">1</code>은 스택에 가?</span></div>
+    <div class="a"><code class="inl">1</code>은 원시 타입이라 <strong>값 자체가 스택 슬롯에 직접</strong> 들어가고, <code class="inl">"abc123"</code>은 객체라 <strong>힙에 객체가 있고 스택엔 주소(참조)만</strong> 담겨요. 이유는 크기(고정 vs 가변)·수명·공유. <a class="ref" href="#s3">→ 03</a></div>
+  </div>
+
+  <div class="faq-item">
+    <div class="q"><span class="qm">Q4</span><span>원시 타입이랑 함수명은 스택, 객체는 힙 맞지?</span></div>
+    <div class="a">절반만 맞아요. 함수의 <strong>코드(이름·바이트코드)는 스택이 아니라 메서드 영역</strong>에 있어요. 스택엔 "호출 한 번의 프레임(지역변수)"이 들어가고요. 또 <strong>스택 ≠ 스택 프레임</strong>(더미 vs 접시 한 장)이고, 객체 안의 원시 필드는 그 객체 따라 힙에 있어요. <a class="ref" href="#s2">→ 02</a> <a class="ref" href="#s5">→ 05</a></div>
+  </div>
+
+  <div class="faq-item">
+    <div class="q"><span class="qm">Q5</span><span>박싱된 Integer는 값만 힙에 가?</span></div>
+    <div class="a">아니에요. <strong>Integer 객체를 통째로(헤더 + 값) 힙에 새로 할당</strong>하고, 변수엔 그 주소만 들어가요. 그래서 원시 <code class="inl">int</code> 4바이트와 달리 객체 오버헤드가 붙어 "박싱은 비싸다"고 하는 거예요. <a class="ref" href="#s4">→ 04</a></div>
+  </div>
+
+  <div class="faq-item">
+    <div class="q"><span class="qm">Q6</span><span><code class="inl">int</code>랑 <code class="inl">Integer</code> 차이? <code class="inl">===</code>랑 <code class="inl">==</code>는?</span></div>
+    <div class="a"><code class="inl">int</code>=원시(스택, null 불가), <code class="inl">Integer</code>=객체(힙, null 가능). 코틀린은 <code class="inl">==</code>가 값, <code class="inl">===</code>가 참조예요. 자바는 <code class="inl">==</code>가 객체에서 참조 비교라 <code class="inl">127</code>/<code class="inl">128</code> 캐시 함정이 있어요(값 비교는 <code class="inl">.equals()</code>). <a class="ref" href="#s4">→ 04</a></div>
+  </div>
+
+  <div class="faq-item">
+    <div class="q"><span class="qm">Q7</span><span>GC 루트를 찾는 기준이 뭐야?</span></div>
+    <div class="a"><strong>힙 바깥에 있으면서 힙 안을 가리키는 참조</strong>예요 — 다른 힙 객체를 거치지 않고 프로그램이 직접 닿는 시작점. 스택 지역변수, <code class="inl">static</code> 필드, 네이티브(JNI) 참조, 활성 스레드가 여기 해당해요. <a class="ref" href="#s6">→ 06</a></div>
+  </div>
+
+  <div class="faq-item">
+    <div class="q"><span class="qm">Q8</span><span>app context랑 application context는 다른 거야? 왜 두 종류야?</span></div>
+    <div class="a">같은 거예요(줄임말). 진짜 구분은 <strong>Application context</strong>(앱 전체 수명·UI/테마 없음·싱글톤·DB용)와 <strong>Activity context</strong>(화면별 짧은 수명·UI/테마 있음·다이얼로그·inflate용). 수명과 능력이 달라 둘로 나뉘어요. 긴 수명에 Activity context 쓰면 누수. <a class="ref" href="#s8">→ 08</a></div>
+  </div>
+
+  <div class="faq-item">
+    <div class="q"><span class="qm">Q9</span><span>회전하면 <code class="inl">val viewModel = ViewModel()</code>도 다시 불리는 거 아냐?</span></div>
+    <div class="a"><code class="inl">by viewModels()</code>나 Compose의 <code class="inl">viewModel()</code>처럼 <strong>provider를 거치면</strong>, 회전 후 요청 줄은 다시 실행돼도 기존 인스턴스를 그대로 재사용해요(생성자는 처음 한 번만). 직접 <code class="inl">ViewModel()</code>로 만들면 매번 새 객체가 돼 생존 효과가 없어요. <a class="ref" href="#s9">→ 09</a></div>
+  </div>
+
+  <div class="faq-item">
+    <div class="q"><span class="qm">Q10</span><span>프로세스 죽음이면 앱이 다시 시작하는데 <code class="inl">onSaveInstanceState</code> 소용없는 거 아냐?</span></div>
+    <div class="a">여기서 말하는 건 <strong>시스템이 백그라운드 프로세스를 메모리 부족으로 죽인 경우</strong>예요. 사용자가 나중에 돌아오면 시스템이 (프로세스 밖에 보관해둔) 저장 Bundle을 다시 줘서 떠난 그대로 복원돼요. 딱 그 케이스를 위한 것이고, 사용자가 직접 앱을 끄면 버려져요. <a class="ref" href="#s9">→ 09</a></div>
+  </div>
+</section>
+
+</main>
+</div>
+<footer>안드로이드 학습 정리 · 이해 완료 표시는 브라우저에 저장됩니다.</footer>
+<script>window.PAGE_SECS=[{id:'s1',num:'01',t:'프로세스 & 스레드'},{id:'s2',num:'02',t:'스택 & 힙'},{id:'s3',num:'03',t:'원시 vs 객체'},{id:'s4',num:'04',t:'박싱 & String pool'},{id:'s5',num:'05',t:'메모리 영역'},{id:'s6',num:'06',t:'GC & 도달 가능성'},{id:'s7',num:'07',t:'메모리 누수'},{id:'s8',num:'08',t:'Context'},{id:'s9',num:'09',t:'ViewModel'},{id:'s10',num:'10',t:'단방향 데이터 흐름'}];window.DONE_KEY="android-study-done-v1";window.HAS_FAQ=true;</script>
+<script src="app.js"></script>
+</div>
+</body>
+</html>

@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>딥다이브 · 부수 효과를 안전하게 (Effect API) — 안드로이드 학습 정리</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+<style>
+.why{border-left:3px solid var(--purple-600);background:var(--purple-50);border-radius:0 10px 10px 0;padding:13px 16px;margin:16px 0;font-size:14.5px;line-height:1.75;color:var(--ink)}
+.why .wl{font-family:var(--mono);font-size:11px;font-weight:600;letter-spacing:.05em;color:var(--purple-600);display:block;margin-bottom:6px}
+.mm{border:1px solid var(--teal-600);background:var(--teal-50);border-radius:12px;padding:15px 18px;margin:18px 0;color:var(--teal-900);line-height:1.7}
+.mm .ml{font-family:var(--mono);font-size:11px;font-weight:600;letter-spacing:.05em;color:var(--teal-600);display:block;margin-bottom:7px}
+.mm b{color:var(--teal-900)}
+details.reveal{border:1px solid var(--border);border-radius:11px;background:var(--surface);margin:11px 0;overflow:hidden}
+details.reveal summary{cursor:pointer;list-style:none;padding:13px 16px;font-size:14px;font-weight:500;color:var(--ink);display:flex;gap:10px;align-items:baseline}
+details.reveal summary::-webkit-details-marker{display:none}
+details.reveal summary .qm{font-family:var(--mono);font-size:12px;font-weight:600;color:var(--purple-600);flex:none}
+details.reveal summary .hint{margin-left:auto;font-size:11px;color:var(--faint);font-weight:400}
+details.reveal[open] summary{border-bottom:1px solid var(--border)}
+details.reveal[open] summary .hint{display:none}
+details.reveal .ans{padding:13px 16px 15px 42px;font-size:14px;color:var(--muted);line-height:1.7}
+details.reveal .ans strong{color:var(--ink);font-weight:500}
+.bridge{font-size:13.5px;color:var(--faint);font-style:italic;margin:18px 0 2px;padding-left:14px;border-left:2px solid var(--border)}
+.recall{font-size:13px;color:var(--muted);background:var(--code-bg);border-radius:9px;padding:11px 14px;margin:14px 0;line-height:1.65}
+.recall b{color:var(--ink);font-weight:500}
+.fix{border:1px solid var(--coral-600);background:var(--coral-50,#FBE7DD);border-radius:10px;padding:11px 14px;margin:12px 0;font-size:13.5px;line-height:1.65;color:var(--ink)}
+.fix .ft{font-family:var(--mono);font-size:11px;font-weight:600;letter-spacing:.04em;color:var(--coral-600);display:block;margin-bottom:5px}
+</style>
+</head>
+<body>
+<aside class="sidenav"><a class="brand" href="index.html">안드로이드 학습 정리<span>ANDROID STUDY</span></a><nav class="sidenav-main"><a href="index.html">개요</a><div class="navcat">메모리</div><a class="sub" href="part1-memory.html">메모리 & 수명</a><div class="navcat">코루틴</div><a class="sub" href="part2-coroutine.html">코루틴 · 동시성</a><a class="sub" href="part3-flow.html">Flow · 상태</a><a class="sub" href="part4-qa.html">Q&amp;A</a><a class="sub" href="deep.html">딥다이브</a><div class="navcat">Compose</div><a class="sub" href="part5-compose.html">Compose · 선언형 UI</a><a class="sub" href="compose-qa.html">Q&amp;A</a><a class="sub cur" href="deep-compose.html">딥다이브</a></nav><nav class="toc"><div class="toc-title">이 페이지</div><ol id="toc"></ol></nav></aside><div class="page">
+<header class="hero">
+<p class="eyebrow">Deep Dive · ★ Compose</p>
+<h1>부수 효과를 안전하게 — Effect API</h1>
+<p class="lede">컴포저블 본문은 <strong>언제·몇 번 실행될지 모른다</strong>는 사실에서 출발해, 왜 외부 작업을 본문에서 막 하면 안 되는지, 그리고 <code class="inl">LaunchedEffect</code>·<code class="inl">DisposableEffect</code>·<code class="inl">SideEffect</code>·<code class="inl">rememberCoroutineScope</code>·<code class="inl">rememberUpdatedState</code>가 각각 어떤 빈틈을 메우는지 정리해요.</p>
+<div class="ovr"><div class="ovr-top"><b>이해 진행률</b><span id="ovrcount">0 / 0 섹션</span></div><div class="bar"><i id="ovrbar"></i></div></div>
+</header>
+<div class="wrap">
+<main>
+
+<section id="ef-start" class="sec">
+  <div class="sec-head"><span class="num">01</span><h2>출발점 — 본문은 믿을 수 없다</h2></div>
+  <p class="lead">컴포저블 함수 본문에 대해 꼭 기억할 사실 하나 — <strong>언제, 몇 번 실행될지 우리가 정할 수 없어요.</strong> 상태가 바뀔 때마다 리컴포지션으로 다시 실행되고, 그 횟수·시점은 Compose가 정해요(낙관적이라 더 잦을 수도).</p>
+  <pre class="snippet">@Composable fun Screen(userId: String) {
+    api.log("화면 열림")        <span class="cm">// ❌ 리컴포지션마다 매번 실행 — 로그 폭탄</span>
+    val user = api.getUser()    <span class="cm">// ❌ 그릴 때마다 네트워크 호출</span>
+    Text(user.name)
+}</pre>
+  <div class="why"><span class="wl">그래서 문제</span>네트워크·로그·리스너 등록 같은 <strong>외부에 영향을 주는 작업(부수 효과, side effect)</strong>을 본문에 그냥 두면, 리컴포지션마다 중복 실행돼 버그·자원 낭비가 나요. 본문은 "그리기"만 해야지, 외부를 건드리면 안 돼요.</p></div>
+  <p class="bridge">그럼 외부 작업은 어디서 해야 안전할까? — 컴포저블 <strong>생명주기에 맞춘 특별한 자리</strong>가 필요해요. 그게 Effect API예요.</p>
+</section>
+
+<section id="ef-launched" class="sec">
+  <div class="sec-head"><span class="num">02</span><h2>LaunchedEffect — 생명주기에 묶인 코루틴</h2></div>
+  <p class="lead">비동기 작업(네트워크·애니메이션)엔 <code class="inl">LaunchedEffect(key)</code>를 써요. 컴포지션에 <strong>진입할 때 코루틴을 시작</strong>하고, <strong>이탈하면 자동 취소</strong>, <strong>key가 바뀌면 취소 후 재시작</strong>해요.</p>
+  <pre class="snippet">LaunchedEffect(userId) {            <span class="cm">// 진입 시 1번, userId 바뀌면 재실행</span>
+    user = repo.getUser(userId)     <span class="cm">// suspend — 화면 떠나면 자동 취소</span>
+}</pre>
+  <p>핵심은 <strong>key</strong>예요. <code class="inl">LaunchedEffect(Unit)</code>이면 "최초 1번만"(key가 안 변하니까), <code class="inl">LaunchedEffect(userId)</code>면 "userId가 바뀔 때마다 다시". 본문에서 직접 못 부르는 <code class="inl">suspend</code> 작업을 안전하게 태우는 자리예요.</p>
+</section>
+
+<section id="ef-disposable" class="sec">
+  <div class="sec-head"><span class="num">03</span><h2>DisposableEffect — 등록했으면 해제까지</h2></div>
+  <p class="lead">리스너·콜백처럼 <strong>등록하면 반드시 해제해야 하는</strong> 것엔 <code class="inl">DisposableEffect</code>를 써요. 진입 시 등록하고, 이탈하거나 key가 바뀌면 <code class="inl">onDispose</code>로 정리해요.</p>
+  <pre class="snippet">DisposableEffect(lifecycleOwner) {
+    val observer = LifecycleEventObserver { _, _ -&gt; ... }
+    lifecycleOwner.lifecycle.addObserver(observer)   <span class="cm">// 등록</span>
+    onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }  <span class="cm">// 반드시 해제 (누수 방지)</span>
+}</pre>
+  <p><code class="inl">onDispose</code>가 빠지면 옵저버·리스너가 살아남아 누수가 나요. "등록과 해제를 한 블록에 묶는다"가 이 API의 정체성이에요.</p>
+</section>
+
+<section id="ef-side" class="sec">
+  <div class="sec-head"><span class="num">04</span><h2>SideEffect · rememberCoroutineScope</h2></div>
+  <p class="lead"><code class="inl">SideEffect</code>는 <strong>Compose 바깥(코루틴 아님)으로 값을 내보낼 때</strong> 써요 — 성공적으로 그려진 뒤의 안전한 시점에 Analytics·외부 객체에 최신 상태를 전달하는 식이에요.</p>
+  <pre class="snippet">SideEffect {
+    analytics.setUser(user)   <span class="cm">// 컴포지션이 성공한 뒤 외부에 반영</span>
+}</pre>
+  <div class="fix"><span class="ft">바로잡음 · "한 번만"이 아니다</span>원노트엔 "리컴포지션이 끝난 직후 <em>한 번만</em> 실행"이라 했는데, <code class="inl">SideEffect</code>는 <strong>성공한 컴포지션·리컴포지션마다 매번</strong> 실행돼요(딱 1회가 아님). 진짜 "최초 1회만"이 필요하면 <code class="inl">LaunchedEffect(Unit)</code>을 써요. "컴포지션 <em>도중</em>이 아니라 성공으로 끝난 <em>뒤</em>에 실행한다"(외부에 영향 주기 안전한 시점)는 점은 맞아요.</div>
+  <p><code class="inl">rememberCoroutineScope()</code>는 <strong>이벤트 콜백(버튼 클릭 등)에서 직접 코루틴을 시작</strong>할 때 쓰는 스코프예요. <code class="inl">LaunchedEffect</code>는 컴포지션 시점에 자동 실행되니, "클릭하면 스낵바 띄우기"처럼 <strong>사용자 동작에 반응</strong>해 코루틴을 돌릴 땐 이쪽이 맞아요.</p>
+  <pre class="snippet">val scope = rememberCoroutineScope()
+Button(onClick = { scope.launch { snackbar.show("저장됨") } }) { Text("저장") }</pre>
+  <details class="reveal">
+    <summary><span class="qm">확인</span><span>버튼 클릭 시 네트워크 저장을 <code class="inl">LaunchedEffect</code> 안에 넣으면 될까?</span><span class="hint">눌러서 확인</span></summary>
+    <div class="ans">안 맞아요. <code class="inl">LaunchedEffect</code>는 <strong>컴포지션(진입/key 변경) 시점</strong>에 실행되는 거라, "클릭"이라는 임의 이벤트와 타이밍이 안 맞아요. 클릭 콜백에서 코루틴을 돌리려면 <strong><code class="inl">rememberCoroutineScope()</code>의 <code class="inl">scope.launch { }</code></strong>가 정답이에요. 둘의 갈림: <em>생명주기에 자동으로 → LaunchedEffect</em>, <em>사용자 이벤트에 수동으로 → rememberCoroutineScope</em>.</div>
+  </details>
+</section>
+
+<section id="ef-updated" class="sec">
+  <div class="sec-head"><span class="num">05</span><h2>rememberUpdatedState — 효과는 그대로, 값은 최신으로</h2></div>
+  <p class="lead">까다로운 상황이 하나 있어요. <strong>오래 도는 Effect</strong>가 있는데, 그 안에서 쓰는 람다/값은 <strong>최신을 써야 하지만 Effect 자체는 재시작하면 안 되는</strong> 경우예요.</p>
+  <pre class="snippet">@Composable fun Splash(onTimeout: () -&gt; Unit) {
+    val latest by rememberUpdatedState(onTimeout)   <span class="cm">// 최신 람다를 가리키게</span>
+    LaunchedEffect(Unit) {                            <span class="cm">// 타이머는 딱 1번 시작 (재시작 X)</span>
+        delay(3000)
+        latest()                                      <span class="cm">// 3초 뒤엔 '그 시점의 최신' onTimeout 실행</span>
+    }
+}</pre>
+  <div class="why"><span class="wl">왜 필요한가</span>만약 <code class="inl">LaunchedEffect(onTimeout)</code>처럼 람다를 key로 주면, 부모가 리컴포지션돼 <code class="inl">onTimeout</code> 람다가 새로 만들어질 때마다 <strong>타이머가 처음부터 재시작</strong>돼요(3초가 영영 안 끝남). 그렇다고 <code class="inl">Unit</code> key면 오래된 람다에 갇히죠. <code class="inl">rememberUpdatedState</code>는 "Effect는 재시작 안 하되, 안에서 참조하는 값만 항상 최신"으로 만들어 이 딜레마를 풀어요.</p></div>
+</section>
+
+<section id="ef-recap" class="sec">
+  <div class="sec-head"><span class="num">06</span><h2>한 장으로 — 어느 자리에 둘까</h2></div>
+  <table class="tbl"><thead><tr><th>하고 싶은 일</th><th>쓰는 API</th></tr></thead><tbody>
+  <tr><td>생명주기에 맞춰 <strong>비동기(suspend)</strong> — 네트워크·애니메이션</td><td><code class="inl">LaunchedEffect(key)</code></td></tr>
+  <tr><td><strong>등록/해제</strong>가 짝인 리소스 — 리스너·옵저버</td><td><code class="inl">DisposableEffect(key)</code></td></tr>
+  <tr><td>그려진 뒤 <strong>Compose 바깥</strong>에 값 반영 (코루틴 아님)</td><td><code class="inl">SideEffect</code></td></tr>
+  <tr><td><strong>사용자 이벤트</strong>(클릭 등)에서 코루틴 시작</td><td><code class="inl">rememberCoroutineScope()</code></td></tr>
+  <tr><td>Effect는 재시작 않되 <strong>최신 람다/값</strong> 참조</td><td><code class="inl">rememberUpdatedState(x)</code></td></tr>
+  </tbody></table>
+  <div class="mm"><span class="ml">최종 멘탈 모델</span>컴포저블 본문은 "그리기 전용"이고, <b>외부 세계와의 거래는 전부 Effect API라는 안전한 창구로</b> 보낸다. 어떤 창구냐는 두 질문으로 갈려요 — <b>"언제 실행?"</b>(생명주기 자동 vs 사용자 이벤트)과 <b>"무엇을?"</b>(코루틴 / 등록·해제 / 단순 외부 반영).</div>
+  <p class="bridge">관련: <a class="ref" href="part5-compose.html#cp-effect">→ 5부 Effect API(요약)</a> <a class="ref" href="part2-coroutine.html#cx-scope">→ 2부 CoroutineScope</a></p>
+</section>
+
+</main>
+</div>
+</div>
+<footer>안드로이드 학습 정리 · 딥다이브 · 이해 완료 표시는 브라우저에 저장됩니다.</footer>
+<script>window.PAGE_SECS=[
+{id:'ef-start',num:'01',t:'본문은 믿을 수 없다',g:'딥다이브 · Effect API'},
+{id:'ef-launched',num:'02',t:'LaunchedEffect'},
+{id:'ef-disposable',num:'03',t:'DisposableEffect'},
+{id:'ef-side',num:'04',t:'SideEffect·CoroutineScope'},
+{id:'ef-updated',num:'05',t:'rememberUpdatedState'},
+{id:'ef-recap',num:'06',t:'한 장으로'}
+];window.DONE_KEY="android-study-deep-v1";window.HAS_FAQ=false;</script>
+<script src="app.js"></script>
+</body>
+</html>

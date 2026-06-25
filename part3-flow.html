@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Flow — 안드로이드 학습 정리</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<aside class="sidenav"><a class="brand" href="index.html">안드로이드 학습 정리<span>ANDROID STUDY</span></a><nav class="sidenav-main"><a href="index.html">개요</a><div class="navcat">메모리</div><a class="sub" href="part1-memory.html">메모리 & 수명</a><div class="navcat">코루틴</div><a class="sub" href="part2-coroutine.html">코루틴 · 동시성</a><a class="sub cur" href="part3-flow.html">Flow · 상태</a><a class="sub" href="part4-qa.html">Q&amp;A</a><a class="sub" href="deep.html">딥다이브</a><div class="navcat">Compose</div><a class="sub" href="part5-compose.html">Compose · 선언형 UI</a><a class="sub" href="compose-qa.html">Q&amp;A</a><a class="sub" href="deep-compose.html">딥다이브</a></nav><nav class="toc"><div class="toc-title">이 페이지</div><ol id="toc"></ol></nav></aside><div class="page"><header class="hero">
+<p class="eyebrow">Part 3 · Flow & State</p>
+<h1>Flow & 상태 관리</h1>
+<p class="lede">Flow 기초·연산자·백프레셔부터 StateFlow/SharedFlow·LiveData 비교·Rx·Lifecycle 안전 수집까지.</p>
+<div class="ovr"><div class="ovr-top"><b>이해 진행률</b><span id="ovrcount">0 / 0 섹션</span></div><div class="bar"><i id="ovrbar"></i></div></div>
+</header>
+<div class="wrap">
+<main>
+<section id="s19" class="sec">
+  <div class="sec-head"><span class="num">01</span><h2>Flow 기초 — cold·collect</h2></div>
+  <p class="lead"><code class="inl">Flow</code>는 정의(레시피)일 뿐, <code class="inl">collect</code> 전엔 아무것도 안 돌아요(cold). <code class="inl">flow{}</code>는 suspend 람다, <code class="inl">collect()</code>도 suspend 함수라, flow 본문은 collect한 코루틴 안에서 실행돼요.</p>
+  <pre class="snippet">val nums = flow {          <span class="cm">// 아직 안 돎 — 정의만</span>
+    emit(1); emit(2)
+}
+nums.collect { println(it) }   <span class="cm">// 여기서 비로소 본문 실행</span></pre>
+  <p><code class="inl">emit(x)</code>는 다운스트림 처리가 끝날 때까지 suspend해요. 이 emit↔collect 핸드셰이크가 backpressure를 공짜로 주고, 전부 한 코루틴에서 순차로 일어나요. 업스트림을 다른 스레드에서 돌리려면 <code class="inl">flowOn(Dispatchers.IO)</code>를 써요(<code class="inl">flow{}</code> 안 <code class="inl">withContext</code>는 컨텍스트 보존 위반이라 금지). <code class="inl">map</code>·<code class="inl">filter</code>는 새 Flow를 만드는 변환일 뿐 여전히 cold·lazy하고, 취소·예외는 코루틴 규칙을 따라요(<code class="inl">catch</code>는 업스트림 예외만).</p>
+
+  <p><strong>emit과 collect</strong>는 생산자/소비자 관계예요. <code class="inl">emit(x)</code>은 값을 발행하는 쪽, <code class="inl">collect { }</code>는 받는 쪽이고, 둘 다 suspend라 스레드를 막지 않아요.</p>
+  <p><strong>collect vs collectLatest.</strong> <code class="inl">collect</code>는 모든 값을 차례로 다 처리하고, <code class="inl">collectLatest</code>는 새 값이 오면 <strong>진행 중이던 이전 처리를 취소</strong>하고 최신 값만 처리해요. 검색어처럼 "마지막 입력만 의미 있는" 경우에 잘 맞아요.</p>
+  <pre class="snippet">flow.collect { render(it) }        <span class="cm">// 모든 값 처리</span>
+flow.collectLatest { render(it) }  <span class="cm">// 새 값 오면 이전 처리 취소, 최신만</span></pre></section>
+
+<section id="s20" class="sec">
+  <div class="sec-head"><span class="num">02</span><h2>Hot Flow — StateFlow·SharedFlow</h2></div>
+  <p class="lead">일반 Flow는 cold라 수집할 때마다 처음부터 새로 실행되고 공유가 없어요. StateFlow·SharedFlow는 hot이라, 수집자가 있든 없든 스스로 존재하며 여러 수집자가 같은 방출을 공유해요.</p>
+  <div class="card-svg">
+    <svg viewBox="0 0 680 250" role="img" aria-label="cold Flow는 수집자마다 독립 실행, hot은 하나를 공유">
+      <defs><marker id="cf" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+      <line x1="340" y1="40" x2="340" y2="240" stroke="var(--b)" stroke-width="0.5" stroke-dasharray="6 4"/>
+      <text class="th" x="180" y="54" text-anchor="middle">Cold · Flow</text>
+      <g class="c-gray"><rect x="50" y="78" width="84" height="40" rx="8" stroke-width="0.5"/><text class="ts" x="92" y="98" text-anchor="middle" dominant-baseline="central">flow{}</text></g>
+      <g class="c-purple"><rect x="200" y="78" width="110" height="40" rx="8" stroke-width="0.5"/><text class="ts" x="255" y="98" text-anchor="middle" dominant-baseline="central">수집자 A</text></g>
+      <line x1="134" y1="98" x2="198" y2="98" class="arr" marker-end="url(#cf)" stroke="#888780"/>
+      <g class="c-gray"><rect x="50" y="148" width="84" height="40" rx="8" stroke-width="0.5"/><text class="ts" x="92" y="168" text-anchor="middle" dominant-baseline="central">flow{}</text></g>
+      <g class="c-purple"><rect x="200" y="148" width="110" height="40" rx="8" stroke-width="0.5"/><text class="ts" x="255" y="168" text-anchor="middle" dominant-baseline="central">수집자 B</text></g>
+      <line x1="134" y1="168" x2="198" y2="168" class="arr" marker-end="url(#cf)" stroke="#888780"/>
+      <text class="ts" x="180" y="222" text-anchor="middle">수집할 때마다 처음부터 새로 실행</text>
+      <text class="th" x="500" y="54" text-anchor="middle">Hot · StateFlow / SharedFlow</text>
+      <g class="c-teal"><rect x="380" y="108" width="120" height="48" rx="8" stroke-width="0.5"/><text class="th" x="440" y="128" text-anchor="middle">StateFlow</text><text class="ts" x="440" y="146" text-anchor="middle">값 보유 · 방송</text></g>
+      <g class="c-purple"><rect x="540" y="80" width="96" height="40" rx="8" stroke-width="0.5"/><text class="ts" x="588" y="100" text-anchor="middle" dominant-baseline="central">수집자 A</text></g>
+      <g class="c-purple"><rect x="540" y="146" width="96" height="40" rx="8" stroke-width="0.5"/><text class="ts" x="588" y="166" text-anchor="middle" dominant-baseline="central">수집자 B</text></g>
+      <line x1="500" y1="126" x2="538" y2="102" class="arr" marker-end="url(#cf)" stroke="#1D9E75"/>
+      <line x1="500" y1="140" x2="538" y2="164" class="arr" marker-end="url(#cf)" stroke="#1D9E75"/>
+      <text class="ts" x="500" y="222" text-anchor="middle">하나의 source를 여럿이 공유</text>
+    </svg>
+  </div>
+  <table class="tbl">
+    <thead><tr><th></th><th>StateFlow</th><th>SharedFlow</th></tr></thead>
+    <tbody>
+      <tr><td>초기값 · .value</td><td>필수 · 있음</td><td>없음 · 없음</td></tr>
+      <tr><td>새 구독자 replay</td><td>항상 1 (최신)</td><td>설정 (기본 0)</td></tr>
+      <tr><td>같은 값 / conflation</td><td>distinct · 항상 합침</td><td>그대로 / 설정</td></tr>
+      <tr><td>용도</td><td>UI 상태</td><td>일회성 이벤트</td></tr>
+    </tbody>
+  </table>
+  <p><code class="inl">.value</code>는 "현재값 하나"를 보장하는 StateFlow에만 있어요(SharedFlow는 replay 0이면 값이 없고 N이면 여럿이라 모호). <strong>conflation</strong>은 생산이 소비보다 빠를 때 중간값을 버리고 최신만 전달하는 것이라 UI에 맞아요.</p>
+
+  <p><strong>StateFlow의 정체 — 튜닝된 SharedFlow.</strong> 사실 StateFlow는 개념적으로 "replay=1 + conflation + distinctUntilChanged + 초기값을 항상 켜둔 SharedFlow"예요. 그래서 SharedFlow로 거의 똑같이 흉내낼 수 있어요.</p>
+  <pre class="snippet">val state = MutableSharedFlow&lt;UiState&gt;(
+    replay = 1,                                   <span class="cm">// 새 구독자에게 최신값 (StateFlow처럼)</span>
+    onBufferOverflow = BufferOverflow.DROP_OLDEST <span class="cm">// 느린 구독자는 최신만 (conflation 흉내)</span>
+)
+state.tryEmit(UiState())                          <span class="cm">// 초기값 직접 넣어야 함</span>
+val uiState = state.distinctUntilChanged()        <span class="cm">// 같은 값 거르기 직접 붙임</span></pre>
+  <p>방출 동작은 여기까지 하면 거의 StateFlow와 같아져요. 그런데 <strong>딱 하나 못 따라하는 게 <code class="inl">.value</code></strong>예요 — SharedFlow엔 동기적으로 현재값을 읽는 수단이 없어요. 게다가 초기값과 distinctUntilChanged를 직접 챙겨야 하죠. 결론은, StateFlow가 이미 "그렇게 튜닝된 SharedFlow"라서 굳이 다시 만들면 <code class="inl">.value</code>만 잃고 똑같은 걸 손으로 재구현하는 손해예요.</p>
+  <p>그래서 거꾸로 "언제 굳이 SharedFlow를 쓰나"가 더 실용적인 질문이에요. StateFlow의 conflation·distinct가 <strong>오히려 방해될 때</strong>죠. 같은 값이라도 매번 다시 트리거돼야 하는 새로고침 이벤트, 중간값을 하나도 놓치면 안 되는 경우(conflation 끄기), 최근 N개를 재생하고 싶을 때(replay&gt;1) 등이에요. 그땐 StateFlow로는 안 되니 SharedFlow를 써요. <a class="ref" href="deep-sharedflow.html">→ 딥다이브: SharedFlow를 StateFlow처럼 (옵션 하나씩 켜보기)</a></p>
+
+  <p>마지막으로 cold→hot 변환은 <code class="inl">stateIn</code>으로 해요.</p>
+  <pre class="snippet">val uiState = repo.observeData()
+    .map { it.toUiState() }
+    .stateIn(
+        scope = viewModelScope,                       <span class="cm">// 수명 닻</span>
+        started = SharingStarted.WhileSubscribed(5000),<span class="cm">// 회전엔 5초 유지, 떠나면 중단</span>
+        initialValue = UiState.Loading                <span class="cm">// 첫 값 전까지</span>
+    )</pre>
+  <div class="card-svg">
+    <svg viewBox="0 0 680 220" role="img" aria-label="WhileSubscribed(5000)의 5초 grace">
+      <text class="ts" x="312" y="54" text-anchor="middle">회전 (&lt;5초)</text>
+      <text class="ts" x="470" y="54" text-anchor="middle">구독자 떠남</text>
+      <text class="ts" x="44" y="90" dominant-baseline="central">구독자</text>
+      <g class="c-purple"><rect x="120" y="72" width="170" height="36" rx="6" stroke-width="0.5"/><text class="ts" x="205" y="90" text-anchor="middle" dominant-baseline="central">있음</text></g>
+      <g class="c-purple"><rect x="335" y="72" width="135" height="36" rx="6" stroke-width="0.5"/><text class="ts" x="402" y="90" text-anchor="middle" dominant-baseline="central">있음</text></g>
+      <text class="ts" x="44" y="158" dominant-baseline="central">업스트림</text>
+      <g class="c-teal"><rect x="120" y="140" width="405" height="36" rx="6" stroke-width="0.5"/><text class="ts" x="322" y="158" text-anchor="middle" dominant-baseline="central">관찰 중 (Room / 네트워크)</text></g>
+      <text class="ts" x="575" y="158" dominant-baseline="central">중단</text>
+      <line x1="470" y1="62" x2="470" y2="186" stroke="#888780" stroke-width="0.5" stroke-dasharray="5 4"/>
+      <line x1="525" y1="130" x2="525" y2="186" stroke="#888780" stroke-width="0.5" stroke-dasharray="5 4"/>
+      <text class="ts" x="497" y="202" text-anchor="middle">5초 grace</text>
+    </svg>
+    <p class="cap">5초 grace가 회전 같은 짧은 끊김은 메우고, 진짜 떠나면 업스트림을 멈춰 자원을 아껴요.</p>
+  </div>
+
+  <p>실무에선 <strong>변경은 안에서, 읽기는 밖에서</strong> 패턴을 써요. ViewModel은 <code class="inl">MutableStateFlow</code>를 private으로 두고, 밖에는 <code class="inl">asStateFlow()</code>로 읽기 전용 <code class="inl">StateFlow</code>만 노출해요.</p>
+  <pre class="snippet">private val _state = MutableStateFlow(UiState.Loading)
+val state: StateFlow&lt;UiState&gt; = _state.asStateFlow()  <span class="cm">// 읽기 전용 노출</span></pre>
+  <p><code class="inl">asStateFlow()</code>는 <strong>얇은 읽기 전용 래퍼(<code class="inl">ReadonlyStateFlow</code>)를 새로 만들어</strong> 돌려주되, 안의 <strong>상태(값)는 원본과 그대로 공유</strong>하고 타입만 <code class="inl">StateFlow</code>로 좁혀 쓰기(<code class="inl">.value=</code>, <code class="inl">update{}</code>)를 숨겨요. 그래서 핵심 이점은 "메모리 0"이 아니라 <strong>캡슐화</strong>예요 — UI는 구독만 하고 상태를 실수로 바꾸지 못하게 컴파일 타임에 막혀요. <code class="inl">MutableStateFlow</code>가 <code class="inl">StateFlow</code>의 하위 타입이라 안전하게 대체되는 것(리스코프 치환 원칙)을 그대로 쓰는 거예요.</p>
+  <p><strong>value vs update.</strong> <code class="inl">.value = x</code>는 덮어쓰기, <code class="inl">update { it.copy(...) }</code>는 현재 값을 기준으로 계산해 갱신해요. 둘 다 내부적으로 <strong>CAS(Compare-And-Swap)</strong> 기반이라 동시 접근에도 중간 상태 없이 원자적으로 바뀌어요. 동시 갱신이 있으면 <code class="inl">update</code>가 안전해요.</p></section>
+
+<section id="fl-coldhot" class="sec">
+  <div class="sec-head"><span class="num">03</span><h2>Cold vs Hot Stream</h2></div>
+  <p class="lead"><strong>Cold</strong>는 구독(collect)하는 순간부터 발행해요 — 구독자가 없으면 아무것도 안 돌고, 구독할 때마다 처음부터 새로 실행돼요(일반 <code class="inl">Flow</code>). <strong>Hot</strong>은 구독 여부와 상관없이 흐르고 여러 구독자가 공유해요 — 늦게 구독하면 그 전 값은 못 받죠(<code class="inl">SharedFlow</code>; <code class="inl">StateFlow</code>는 최신 1개를 보관해 늦은 구독자도 현재값은 받음).</p>
+  <p>한 줄로, <strong>Cold는 구독 시 시작, Hot은 항상 흐르며 발행</strong>이에요. 그래서 일반 Flow는 "요청형 데이터", StateFlow/SharedFlow는 "공유 상태/이벤트"에 맞아요.</p>
+  <table class="tbl"><thead><tr><th></th><th>Cold</th><th>Hot</th></tr></thead><tbody>
+  <tr><td>발행 시점</td><td>구독(collect)할 때 시작</td><td>구독과 무관하게 항상 흐름</td></tr>
+  <tr><td>구독자별 실행</td><td>구독마다 처음부터 새로 실행</td><td>하나의 흐름을 여러 구독자가 공유</td></tr>
+  <tr><td>늦은 구독자</td><td>처음부터 다 받음</td><td>그 전 값은 못 받음(StateFlow는 최신 1개만 받음)</td></tr>
+  <tr><td>예</td><td>일반 <code class="inl">Flow</code>, Room/Retrofit 쿼리</td><td><code class="inl">StateFlow</code>, <code class="inl">SharedFlow</code></td></tr>
+  </tbody></table>
+  <p>Cold Flow를 Hot으로 바꾸려면 <code class="inl">stateIn()</code>(최신 상태 보관) 또는 <code class="inl">shareIn()</code>(이벤트 공유)을 스코프에 적용해요.</p></section>
+
+<section id="fl-ops" class="sec">
+  <div class="sec-head"><span class="num">04</span><h2>Flow 연산자 — map · combine · flatMapLatest</h2></div>
+  <p class="lead">Flow를 가공하는 대표 연산자 셋이에요.</p>
+  <p><strong>map</strong>은 각 값을 변환해 새 Flow를 만들어요. <strong>combine</strong>은 여러 Flow의 <em>최신 값</em>을 묶어, 둘 중 하나라도 새 값을 내면 조합을 다시 발행해요(여러 상태를 화면 상태 하나로 합칠 때 유용). <strong>flatMapLatest</strong>는 값마다 새 Flow를 만들어 구독하되, 새 값이 오면 <strong>이전 Flow를 취소</strong>하고 마지막 것만 살려요(검색처럼 마지막 요청만 의미 있을 때).</p>
+  <pre class="snippet">flow.map { it * 2 }
+combine(flowA, flowB) { a, b -&gt; "$a $b" }
+searchQuery.flatMapLatest { q -&gt; api.search(q) }  <span class="cm">// 이전 검색 취소, 최신만</span></pre>
+  <table class="tbl"><thead><tr><th>연산자</th><th>입력 → 출력</th><th>이전 작업</th><th>언제</th></tr></thead><tbody>
+  <tr><td>map</td><td>값 1개 → 변환값 1개</td><td>—</td><td>단순 변환(가공·형 변환)</td></tr>
+  <tr><td>combine</td><td>여러 Flow의 최신값 → 조합값</td><td>—</td><td>여러 상태를 화면 상태 하나로 합칠 때</td></tr>
+  <tr><td>flatMapLatest</td><td>값 1개 → 새 Flow를 구독</td><td><strong>취소</strong></td><td>마지막 요청만 의미 있을 때(검색·자동완성)</td></tr>
+  </tbody></table>
+  <p><code class="inl">flatMapLatest</code>는 새 값이 올 때마다 이전에 만든 Flow를 취소한다는 점이 핵심이에요. 비슷하게 "이전 처리를 취소"하는 <code class="inl">collectLatest</code>는 <em>수집 단계</em>에서 람다 처리를 취소하는 것이고, <code class="inl">flatMapLatest</code>는 <em>중간 변환 단계</em>에서 안쪽 Flow 자체를 취소한다는 차이가 있어요.</p></section>
+
+<section id="fl-launchin" class="sec">
+  <div class="sec-head"><span class="num">05</span><h2>launchIn · onEach</h2></div>
+  <p class="lead"><code class="inl">onEach</code>는 흘러가는 값마다 동작을 끼우는 <strong>중간 연산자</strong>이고, <code class="inl">launchIn(scope)</code>은 그 Flow의 수집(collect)을 지정한 스코프에서 <strong>대신 시작</strong>해 줘요.</p>
+  <p><code class="inl">collect</code>는 suspend 함수라 코루틴 블록 안에서만 부를 수 있어요. <code class="inl">onEach { }.launchIn(viewModelScope)</code>로 쓰면 별도 <code class="inl">launch { collect }</code> 없이 선언형 체이닝으로 깔끔하게 연결돼요(수집이 스코프 수명에 묶여 안전하게 취소돼요).</p>
+  <pre class="snippet">flow.onEach { render(it) }
+    .launchIn(viewModelScope)
+<span class="cm">// = viewModelScope.launch { flow.collect { render(it) } }</span></pre></section>
+
+<section id="fl-distinct" class="sec">
+  <div class="sec-head"><span class="num">06</span><h2>중복 방지 — distinctUntilChanged</h2></div>
+  <p class="lead">같은 값이 연달아 emit될 때 불필요한 처리를 막으려면 <code class="inl">distinctUntilChanged()</code>를 써요. 이전 값과 같으면(<code class="inl">equals</code> 기준) 다음으로 안 흘려보내요.</p>
+  <pre class="snippet">flow.distinctUntilChanged().collect { ... }</pre>
+  <p>덕분에 똑같은 상태로 인한 불필요한 recomposition이나 네트워크 요청이 줄어요. (<code class="inl">StateFlow</code>는 이게 기본으로 켜져 있어요.)</p></section>
+
+<section id="fl-backpressure" class="sec">
+  <div class="sec-head"><span class="num">07</span><h2>백프레셔 — buffer · conflate · debounce</h2></div>
+  <p class="lead"><strong>백프레셔(Backpressure)</strong>는 생산자가 소비자보다 빠르게 발행해 소비자가 못 따라갈 때 생기는 흐름 과부하예요. 방치하면 메모리 누적·지연·크래시로 이어질 수 있어요.</p>
+  <p>Flow는 <code class="inl">emit</code>이 suspend라 소비자가 느리면 생산자가 기다리는 식으로 <strong>기본적으로 backpressure에 안전</strong>해요. 더 제어하고 싶으면 연산자를 써요. <code class="inl">buffer()</code>는 큐에 쌓아 생산·소비를 병렬로 분리, <code class="inl">conflate()</code>는 중간값을 버리고 최신만, <code class="inl">collectLatest</code>는 새 값에 이전 처리를 취소, <code class="inl">debounce(ms)</code>는 입력이 멈춘 뒤 최신값만 발행해요.</p>
+  <pre class="snippet">searchText
+    .debounce(300)               <span class="cm">// 타이핑이 멈춘 뒤에만</span>
+    .filter { it.isNotBlank() }  <span class="cm">// 빈 값 거름</span>
+    .distinctUntilChanged()
+    .flatMapLatest { q -&gt; api.search(q) }
+    .collectLatest { showResults(it) }</pre>
+  <p>검색창이 대표적이에요. 글자가 바뀔 때마다 요청하지 않고 <code class="inl">debounce</code>로 입력이 멈춘 시점에만, <code class="inl">flatMapLatest</code>로 이전 요청을 취소하며 최신 검색만 보내 API 낭비를 줄여요.</p>
+  <table class="tbl"><thead><tr><th>연산자</th><th>동작</th><th>중간값</th><th>언제</th></tr></thead><tbody>
+  <tr><td>buffer()</td><td>큐에 쌓아 생산·소비를 병렬로 분리</td><td>모두 보존</td><td>다 처리하되 생산을 안 막고 싶을 때</td></tr>
+  <tr><td>conflate()</td><td>소비가 느리면 중간값을 버리고 최신만</td><td>버림</td><td>최신 상태만 중요할 때(진행률 등)</td></tr>
+  <tr><td>collectLatest{}</td><td>새 값이 오면 이전 람다 처리를 취소</td><td>버림(처리 중단)</td><td>처리가 길고 최신만 의미 있을 때</td></tr>
+  <tr><td>debounce(ms)</td><td>입력이 ms 동안 멈춘 뒤 최신값만 발행</td><td>버림</td><td>타이핑·연속 입력의 마지막만</td></tr>
+  </tbody></table></section>
+
+<section id="fl-livedata" class="sec">
+  <div class="sec-head"><span class="num">08</span><h2>LiveData</h2></div>
+  <p class="lead"><code class="inl">LiveData</code>는 생명주기를 인식하는 옵저버블 데이터 홀더예요. Activity/Fragment 같은 <code class="inl">LifecycleOwner</code>에 묶여, 구독자가 <code class="inl">STARTED</code> 이상일 때만 갱신을 받고 화면이 안 보이면 자동으로 멈춰요. 그래서 누수·크래시를 막아줘요.</p>
+  <p>장점은 생명주기 자동 연동과 간단한 UI 연결이고, 한계는 코루틴/Flow 통합이 제한적(<code class="inl">observeForever</code>는 누수 위험)이며 변환·결합 연산자가 빈약하고, 선언형(Compose)·구조적 동시성과는 잘 안 맞는다는 점이에요.</p></section>
+
+<section id="fl-flowvslive" class="sec">
+  <div class="sec-head"><span class="num">09</span><h2>Flow vs LiveData</h2></div>
+  <p class="lead">둘 다 "관찰 가능한 데이터"지만 결이 달라요. <code class="inl">LiveData</code>는 명령형(XML + View) UI를 위해 만들어졌고 메인 스레드 중심이에요. <code class="inl">StateFlow</code>/<code class="inl">Flow</code>는 코루틴 기반이라 연산자가 풍부하고, CAS로 원자성을 보장하며, 선언형 Compose와 자연스럽게 연결돼요.</p>
+  <p>그래서 Compose에선 보통 <code class="inl">StateFlow</code>나 <code class="inl">mutableStateOf</code> 같은 Compose 친화적 상태를 써요. LiveData는 기존 View 시스템엔 여전히 잘 맞지만, 선언형 UI·구조적 동시성이 필요한 곳에선 Flow 계열이 더 적합해요.</p>
+  <table class="tbl"><thead><tr><th></th><th>LiveData</th><th>StateFlow / Flow</th></tr></thead><tbody>
+  <tr><td>설계 대상</td><td>명령형 View(XML)</td><td>코루틴 기반, 선언형 Compose</td></tr>
+  <tr><td>생명주기</td><td>LifecycleOwner에 내장 인식</td><td>직접 연결(<code class="inl">repeatOnLifecycle</code>, <code class="inl">collectAsStateWithLifecycle</code>)</td></tr>
+  <tr><td>스레드</td><td>메인 스레드 중심</td><td>임의 디스패처, CAS로 원자성 보장</td></tr>
+  <tr><td>연산자</td><td>map/switchMap 정도로 빈약</td><td>map·combine·flatMapLatest 등 풍부</td></tr>
+  <tr><td>초기값</td><td>없을 수 있음(null)</td><td>StateFlow는 필수 → 항상 현재값 존재</td></tr>
+  </tbody></table></section>
+
+<section id="fl-rx" class="sec">
+  <div class="sec-head"><span class="num">10</span><h2>RxJava vs Flow</h2></div>
+  <p class="lead"><strong>RxJava</strong>는 Observer 패턴 기반의 리액티브 프로그래밍 라이브러리예요. <code class="inl">Observable</code>·<code class="inl">Single</code>·<code class="inl">Flowable</code> 등으로 데이터 흐름·조합·변환·시간 제어를 강력하게 다루지만, 학습 곡선이 가파르고 무거우며 <strong>생명주기·자원 해제를 직접 관리</strong>해야 해요(<code class="inl">Disposable</code>, <code class="inl">CompositeDisposable</code>).</p>
+  <p><strong>코루틴/Flow</strong>는 구조적 동시성 중심이라 스코프를 벗어나면 자동 취소되고 예외도 계층적으로 처리돼 부담이 적고 가벼워요. 그래서 현대 Android에선 Flow가 Rx의 대체로 공식 권장돼요. 한 줄로, <strong>Rx는 "모든 흐름이 완전히 리액티브", 코루틴/Flow는 "구조적으로 관리되는 비동기·스트림"</strong>이에요.</p>
+  <table class="tbl"><thead><tr><th></th><th>RxJava</th><th>코루틴 / Flow</th></tr></thead><tbody>
+  <tr><td>철학</td><td>모든 흐름이 완전히 리액티브</td><td>구조적으로 관리되는 비동기·스트림</td></tr>
+  <tr><td>자원 해제</td><td>직접 관리(<code class="inl">Disposable</code>, <code class="inl">CompositeDisposable</code>)</td><td>스코프 벗어나면 자동 취소</td></tr>
+  <tr><td>예외</td><td>스트림 내 직접 처리</td><td>구조적 동시성으로 계층 전파</td></tr>
+  <tr><td>학습·무게</td><td>강력하지만 가파르고 무거움</td><td>가볍고 코루틴과 자연 통합</td></tr>
+  <tr><td>타입</td><td>Observable·Single·Flowable 등</td><td>Flow·StateFlow·SharedFlow</td></tr>
+  </tbody></table></section>
+
+<section id="fl-lifecycle" class="sec">
+  <div class="sec-head"><span class="num">11</span><h2>Lifecycle 안전 수집</h2></div>
+  <p class="lead">Flow를 화면에서 구독할 땐 화면이 안 보일 때 수집을 멈춰야 자원을 아껴요. Compose에선 <code class="inl">collectAsStateWithLifecycle()</code>, 기존 View에선 <code class="inl">repeatOnLifecycle()</code>을 써요.</p>
+  <pre class="snippet"><span class="cm">// Compose</span>
+val state by viewModel.state.collectAsStateWithLifecycle()
+
+<span class="cm">// View</span>
+lifecycleScope.launch {
+    repeatOnLifecycle(Lifecycle.State.STARTED) {
+        viewModel.state.collect { render(it) }
+    }
+}</pre>
+  <p>둘 다 라이프사이클이 <code class="inl">STARTED</code> 미만이 되면(화면이 백그라운드로 가면) 수집을 취소하고, 다시 보이면 재시작해요. 앞서 본 <code class="inl">stateIn(... WhileSubscribed(5000))</code>과 짝을 이뤄, 화면이 잠깐 사라질 땐 업스트림을 유지하고 진짜 떠나면 멈추는 흐름을 완성해요.</p></section>
+
+
+</main>
+</div>
+<footer>안드로이드 학습 정리 · 이해 완료 표시는 브라우저에 저장됩니다.</footer>
+<script>window.PAGE_SECS=[{id:'s19',num:'01',t:'Flow 기초',g:'Flow & 상태'},{id:'s20',num:'02',t:'Hot Flow — State/Shared'},{id:'fl-coldhot',num:'03',t:'Cold vs Hot'},{id:'fl-ops',num:'04',t:'연산자 map·combine·flatMapLatest'},{id:'fl-launchin',num:'05',t:'launchIn · onEach'},{id:'fl-distinct',num:'06',t:'중복 방지'},{id:'fl-backpressure',num:'07',t:'백프레셔'},{id:'fl-livedata',num:'08',t:'LiveData',g:'비교'},{id:'fl-flowvslive',num:'09',t:'Flow vs LiveData'},{id:'fl-rx',num:'10',t:'RxJava vs Flow'},{id:'fl-lifecycle',num:'11',t:'Lifecycle 안전 수집'}];window.DONE_KEY="android-study-done-v1";window.HAS_FAQ=false;</script>
+<script src="app.js"></script>
+</div>
+</body>
+</html>

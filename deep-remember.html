@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>딥다이브 · 상태를 기억하고 복원하기 (remember·rememberSaveable) — 안드로이드 학습 정리</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+<style>
+.why{border-left:3px solid var(--purple-600);background:var(--purple-50);border-radius:0 10px 10px 0;padding:13px 16px;margin:16px 0;font-size:14.5px;line-height:1.75;color:var(--ink)}
+.why .wl{font-family:var(--mono);font-size:11px;font-weight:600;letter-spacing:.05em;color:var(--purple-600);display:block;margin-bottom:6px}
+.mm{border:1px solid var(--teal-600);background:var(--teal-50);border-radius:12px;padding:15px 18px;margin:18px 0;color:var(--teal-900);line-height:1.7}
+.mm .ml{font-family:var(--mono);font-size:11px;font-weight:600;letter-spacing:.05em;color:var(--teal-600);display:block;margin-bottom:7px}
+.mm b{color:var(--teal-900)}
+details.reveal{border:1px solid var(--border);border-radius:11px;background:var(--surface);margin:11px 0;overflow:hidden}
+details.reveal summary{cursor:pointer;list-style:none;padding:13px 16px;font-size:14px;font-weight:500;color:var(--ink);display:flex;gap:10px;align-items:baseline}
+details.reveal summary::-webkit-details-marker{display:none}
+details.reveal summary .qm{font-family:var(--mono);font-size:12px;font-weight:600;color:var(--purple-600);flex:none}
+details.reveal summary .hint{margin-left:auto;font-size:11px;color:var(--faint);font-weight:400}
+details.reveal[open] summary{border-bottom:1px solid var(--border)}
+details.reveal[open] summary .hint{display:none}
+details.reveal .ans{padding:13px 16px 15px 42px;font-size:14px;color:var(--muted);line-height:1.7}
+details.reveal .ans strong{color:var(--ink);font-weight:500}
+.bridge{font-size:13.5px;color:var(--faint);font-style:italic;margin:18px 0 2px;padding-left:14px;border-left:2px solid var(--border)}
+.recall{font-size:13px;color:var(--muted);background:var(--code-bg);border-radius:9px;padding:11px 14px;margin:14px 0;line-height:1.65}
+.recall b{color:var(--ink);font-weight:500}
+.tbl .y{color:var(--teal-600);font-weight:600}
+.tbl .n{color:var(--coral-600);font-weight:600}
+</style>
+</head>
+<body>
+<aside class="sidenav"><a class="brand" href="index.html">안드로이드 학습 정리<span>ANDROID STUDY</span></a><nav class="sidenav-main"><a href="index.html">개요</a><div class="navcat">메모리</div><a class="sub" href="part1-memory.html">메모리 & 수명</a><div class="navcat">코루틴</div><a class="sub" href="part2-coroutine.html">코루틴 · 동시성</a><a class="sub" href="part3-flow.html">Flow · 상태</a><a class="sub" href="part4-qa.html">Q&amp;A</a><a class="sub" href="deep.html">딥다이브</a><div class="navcat">Compose</div><a class="sub" href="part5-compose.html">Compose · 선언형 UI</a><a class="sub" href="compose-qa.html">Q&amp;A</a><a class="sub cur" href="deep-compose.html">딥다이브</a></nav><nav class="toc"><div class="toc-title">이 페이지</div><ol id="toc"></ol></nav></aside><div class="page">
+<header class="hero">
+<p class="eyebrow">Deep Dive · ★ Compose</p>
+<h1>상태를 기억하고 복원하기</h1>
+<p class="lede">"리컴포지션은 함수를 다시 부르는 것"이라는 사실에서 시작하면 <code class="inl">remember</code>가 왜 필요한지, 그게 회전 때 왜 사라지는지, <code class="inl">rememberSaveable</code>·<code class="inl">ViewModel</code>·<code class="inl">SavedStateHandle</code>이 각각 어디까지 살아남는지가 한눈에 정리돼요.</p>
+<div class="ovr"><div class="ovr-top"><b>이해 진행률</b><span id="ovrcount">0 / 0 섹션</span></div><div class="bar"><i id="ovrbar"></i></div></div>
+</header>
+<div class="wrap">
+<main>
+
+<section id="rm-start" class="sec">
+  <div class="sec-head"><span class="num">01</span><h2>출발점 — 리컴포지션은 함수 재실행</h2></div>
+  <p class="lead">리컴포지션은 컴포저블 <strong>함수를 처음부터 다시 부르는</strong> 거예요. 그러니 함수 안에서 그냥 변수를 만들면, 다시 불릴 때마다 <strong>매번 초기값으로 리셋</strong>돼요.</p>
+  <pre class="snippet">@Composable fun Counter() {
+    var count = 0            <span class="cm">// ❌ 리컴포지션마다 0으로 초기화 — 증가가 안 남음</span>
+    Button(onClick = { count++ }) { Text("$count") }
+}</pre>
+  <div class="why"><span class="wl">그래서 필요한 것</span>"리컴포지션이 다시 일어나도 <strong>이 값은 기억해줘</strong>"라고 말할 방법이 필요해요. 그게 <code class="inl">remember</code>예요. <code class="inl">remember { mutableStateOf(0) }</code>로 감싸면 첫 컴포지션 때 한 번만 만들고, 이후 리컴포지션에선 <strong>그 값을 그대로 꺼내</strong> 써요.</p></div>
+  <div class="recall"><b>되짚기.</b> <code class="inl">remember</code> = "리컴포지션을 넘어 컴포지션이 살아있는 동안 값 보관". <code class="inl">mutableStateOf</code> = "값이 바뀌면 리컴포지션 트리거". 둘은 보통 함께 써요.</div>
+</section>
+
+<section id="rm-gap" class="sec">
+  <div class="sec-head"><span class="num">02</span><h2>문제 — remember는 회전에서 사라진다</h2></div>
+  <p class="lead"><code class="inl">remember</code>가 지켜주는 범위는 <strong>"컴포지션이 살아있는 동안"</strong>까지예요. 그런데 화면을 <strong>회전(구성 변경)</strong>하면 Activity가 재생성되면서 컴포지션 자체가 새로 만들어져요 — 그때 <code class="inl">remember</code> 값도 같이 사라져요.</p>
+  <p>입력하던 텍스트나 스크롤 위치가 회전 한 번에 날아가면 사용자 입장에선 황당하죠. 그래서 "컴포지션보다 더 오래" 살아남을 방법이 필요해요.</p>
+  <div class="why"><span class="wl">핵심 질문</span><code class="inl">remember</code>는 회전에서 사라진다. 그럼 회전·프로세스 재시작에도 <strong>값을 살리려면</strong> 어디에 저장해야 할까?</p></div>
+</section>
+
+<section id="rm-saveable" class="sec">
+  <div class="sec-head"><span class="num">03</span><h2>rememberSaveable — Bundle에 맡기기</h2></div>
+  <p class="lead"><code class="inl">rememberSaveable</code>은 값을 <strong><code class="inl">Bundle</code>에 저장</strong>해, 회전이나 프로세스 재시작 뒤에도 복원해줘요. 회전 직전 시스템이 상태를 <code class="inl">Bundle</code>에 담아두고, 새 화면이 만들어질 때 돌려주는 안드로이드의 기존 저장 메커니즘에 얹은 거예요.</p>
+  <pre class="snippet">var text by rememberSaveable { mutableStateOf("") }   <span class="cm">// 회전해도 입력 유지</span></pre>
+  <p>회전 시 흐름은 이래요: <code class="inl">onPause</code> → <code class="inl">onSaveInstanceState(Bundle)</code>(상태 저장) → <code class="inl">onStop</code> → <code class="inl">onDestroy</code> → 새 Activity <code class="inl">onCreate(savedInstanceState)</code>(Bundle 전달). <code class="inl">Bundle</code>은 키-값 직렬화 컨테이너로, 새 화면 시작 직후 <strong>한 번 전달</strong>되고 그 뒤엔 참조되지 않아요.</p>
+  <div class="why"><span class="wl">대가가 있어요</span><code class="inl">Bundle</code>은 직렬화 저장소라 <strong>아무거나 못 담아요</strong> — 기본 타입(Int·String 등)과 <code class="inl">Parcelable</code>처럼 직렬화 가능한 것만 돼요. 그래서 큰 객체·복잡한 상태엔 안 맞고, "회전에 지켜야 할 작은 UI 상태"에 써요.</p></div>
+</section>
+
+<section id="rm-parcelable" class="sec">
+  <div class="sec-head"><span class="num">04</span><h2>Parcelable — 내 객체를 Bundle에 담으려면</h2></div>
+  <p class="lead">내가 만든 데이터 클래스를 <code class="inl">rememberSaveable</code>로 저장하려면 <strong><code class="inl">Parcelable</code></strong>이어야 해요. <code class="inl">@Parcelize</code>를 붙이면 그 구현이 자동 생성돼요.</p>
+  <pre class="snippet">@Parcelize
+data class Filter(val q: String, val page: Int) : Parcelable
+...
+var filter by rememberSaveable { mutableStateOf(Filter("", 0)) }  <span class="cm">// 이제 Bundle 저장 가능</span></pre>
+  <p><code class="inl">Parcelable</code>은 객체를 <code class="inl">Bundle</code>·<code class="inl">Intent</code>로 옮길 수 있게 <strong>직렬화</strong>하는 Android 최적화 인터페이스예요. Java 기본 <code class="inl">Serializable</code>보다 빠르고 메모리 오버헤드가 작아요 — <code class="inl">Serializable</code>은 리플렉션으로 자동 처리해 느린 반면, <code class="inl">Parcelable</code>(특히 <code class="inl">@Parcelize</code>)은 쓰고 읽는 코드를 컴파일 타임에 만들어 두기 때문이에요.</p>
+  <details class="reveal">
+    <summary><span class="qm">확인</span><span>직렬화·역직렬화를 굳이 하는 이유가 뭘까?</span><span class="hint">눌러서 확인</span></summary>
+    <div class="ans">프로세스 경계를 넘으려면 객체를 <strong>바이트 흐름으로 평탄화(직렬화)</strong>했다가 반대편에서 다시 객체로 복원(역직렬화)해야 하기 때문이에요. <code class="inl">Bundle</code>·<code class="inl">Intent</code>는 "키-값으로 데이터를 주고받자"는 플랫폼 차원의 약속이라, 객체를 그대로는 못 싣고 직렬화된 형태로만 실어요. 회전 시 상태 저장도 같은 통로(시스템이 Bundle을 보관)라 직렬화가 필요한 거예요.</div>
+  </details>
+</section>
+
+<section id="rm-where" class="sec">
+  <div class="sec-head"><span class="num">05</span><h2>한눈에 — 무엇이 어디까지 살아남나</h2></div>
+  <p class="lead">"얼마나 오래 살려야 하나"로 도구가 갈려요. 세 가지 사건(리컴포지션 / 회전 / 프로세스 죽음)을 기준으로 보면 분명해져요.</p>
+  <table class="tbl"><thead><tr><th>도구</th><th>리컴포지션</th><th>회전(구성 변경)</th><th>프로세스 죽음</th><th>적합</th></tr></thead><tbody>
+  <tr><td>일반 <code class="inl">var</code></td><td class="n">✗</td><td class="n">✗</td><td class="n">✗</td><td>—</td></tr>
+  <tr><td><code class="inl">remember</code></td><td class="y">✓</td><td class="n">✗</td><td class="n">✗</td><td>일시적 UI 상태</td></tr>
+  <tr><td><code class="inl">rememberSaveable</code></td><td class="y">✓</td><td class="y">✓</td><td class="y">✓*</td><td>작은 UI 상태(입력·스크롤)</td></tr>
+  <tr><td><code class="inl">ViewModel</code></td><td class="y">✓</td><td class="y">✓</td><td class="n">✗</td><td>화면 데이터·로직(큰 상태)</td></tr>
+  <tr><td><code class="inl">SavedStateHandle</code></td><td class="y">✓</td><td class="y">✓</td><td class="y">✓*</td><td>ViewModel 중 꼭 살릴 핵심</td></tr>
+  </tbody></table>
+  <p style="font-size:12.5px;color:var(--faint)">* Bundle 기반이라 직렬화 가능한 작은 값만, 시스템이 메모리 회수로 죽인 경우 복원.</p>
+  <div class="why"><span class="wl">고르는 기준</span><code class="inl">ViewModel</code>은 <strong>회전엔 강하지만 프로세스 죽음엔 약하고</strong>(메모리에만 있음), <code class="inl">rememberSaveable</code>/<code class="inl">SavedStateHandle</code>은 <strong>프로세스 죽음까지 버티지만 작은 직렬화 값만</strong> 담아요. 그래서 실무에선 <strong>큰 데이터는 ViewModel, 꼭 살려야 할 작은 핵심(검색어·선택 id)은 SavedStateHandle</strong>로 나눠 써요.</p></div>
+</section>
+
+<section id="rm-recap" class="sec">
+  <div class="sec-head"><span class="num">06</span><h2>한 장으로 — 머릿속에 남길 그림</h2></div>
+  <ol style="font-size:14.5px;line-height:1.9;color:var(--muted);padding-left:20px">
+    <li>리컴포지션 = 함수 재실행 → 그냥 변수는 매번 리셋.</li>
+    <li><code class="inl">remember</code>는 <strong>컴포지션이 사는 동안</strong> 값 보관 (회전엔 사라짐).</li>
+    <li><code class="inl">rememberSaveable</code>은 <strong><code class="inl">Bundle</code></strong>에 저장 → 회전·프로세스 재시작 복원 (직렬화 가능한 작은 값만, <code class="inl">@Parcelize</code>).</li>
+    <li>큰 데이터·로직은 <code class="inl">ViewModel</code>(회전엔 강, 프로세스 죽음엔 약), 꼭 살릴 핵심은 <code class="inl">SavedStateHandle</code>.</li>
+  </ol>
+  <div class="mm"><span class="ml">최종 멘탈 모델</span>도구 선택은 딱 한 질문이에요 — <b>"이 값이 어떤 사건까지 살아남아야 하나?"</b> 리컴포지션이면 <code class="inl">remember</code>, 회전이면 <code class="inl">rememberSaveable</code>/<code class="inl">ViewModel</code>, 프로세스 죽음까지면 <code class="inl">rememberSaveable</code>/<code class="inl">SavedStateHandle</code>. 살아남을 범위가 비싼 만큼(직렬화 제약) 담을 수 있는 것도 작아진다.</div>
+  <p class="bridge">관련: <a class="ref" href="part5-compose.html#cp-remember">→ 5부 remember·rememberSaveable</a> <a class="ref" href="part1-memory.html">→ 1부 ViewModel·수명</a></p>
+</section>
+
+</main>
+</div>
+</div>
+<footer>안드로이드 학습 정리 · 딥다이브 · 이해 완료 표시는 브라우저에 저장됩니다.</footer>
+<script>window.PAGE_SECS=[
+{id:'rm-start',num:'01',t:'리컴포지션 = 재실행',g:'딥다이브 · remember'},
+{id:'rm-gap',num:'02',t:'회전에서 사라짐'},
+{id:'rm-saveable',num:'03',t:'rememberSaveable·Bundle'},
+{id:'rm-parcelable',num:'04',t:'Parcelable'},
+{id:'rm-where',num:'05',t:'무엇이 어디까지'},
+{id:'rm-recap',num:'06',t:'한 장으로'}
+];window.DONE_KEY="android-study-deep-v1";window.HAS_FAQ=false;</script>
+<script src="app.js"></script>
+</body>
+</html>

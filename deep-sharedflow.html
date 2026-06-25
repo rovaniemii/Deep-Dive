@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>딥다이브 · SharedFlow를 StateFlow처럼 — 안드로이드 학습 정리</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+<style>
+/* ---- 딥다이브 공용 (페이지 스코프) ---- */
+.why{border-left:3px solid var(--purple-600);background:var(--purple-50);border-radius:0 10px 10px 0;padding:13px 16px;margin:16px 0;font-size:14.5px;line-height:1.75;color:var(--ink)}
+.why .wl{font-family:var(--mono);font-size:11px;font-weight:600;letter-spacing:.05em;color:var(--purple-600);display:block;margin-bottom:6px}
+.mm{border:1px solid var(--teal-600);background:var(--teal-50);border-radius:12px;padding:15px 18px;margin:18px 0;color:var(--teal-900);line-height:1.7}
+.mm .ml{font-family:var(--mono);font-size:11px;font-weight:600;letter-spacing:.05em;color:var(--teal-600);display:block;margin-bottom:7px}
+.mm b{color:var(--teal-900)}
+details.reveal{border:1px solid var(--border);border-radius:11px;background:var(--surface);margin:11px 0;overflow:hidden}
+details.reveal summary{cursor:pointer;list-style:none;padding:13px 16px;font-size:14px;font-weight:500;color:var(--ink);display:flex;gap:10px;align-items:baseline}
+details.reveal summary::-webkit-details-marker{display:none}
+details.reveal summary .qm{font-family:var(--mono);font-size:12px;font-weight:600;color:var(--purple-600);flex:none}
+details.reveal summary .hint{margin-left:auto;font-size:11px;color:var(--faint);font-weight:400}
+details.reveal[open] summary{border-bottom:1px solid var(--border)}
+details.reveal[open] summary .hint{display:none}
+details.reveal .ans{padding:13px 16px 15px 42px;font-size:14px;color:var(--muted);line-height:1.7}
+details.reveal .ans strong{color:var(--ink);font-weight:500}
+.bridge{font-size:13.5px;color:var(--faint);font-style:italic;margin:18px 0 2px;padding-left:14px;border-left:2px solid var(--border)}
+.recall{font-size:13px;color:var(--muted);background:var(--code-bg);border-radius:9px;padding:11px 14px;margin:14px 0;line-height:1.65}
+.recall b{color:var(--ink);font-weight:500}
+.zlist{margin:0;padding:0;list-style:none;font-size:12.5px;line-height:1.55}
+.zlist li{padding:4px 0 4px 18px;position:relative}
+.zlist.rec li::before{content:"✓";position:absolute;left:0;color:var(--teal-600);font-weight:700}
+.zlist.miss li::before{content:"✗";position:absolute;left:0;color:var(--coral-600);font-weight:700}
+.zlist.miss li{color:var(--coral-900)}
+</style>
+</head>
+<body>
+<aside class="sidenav"><a class="brand" href="index.html">안드로이드 학습 정리<span>ANDROID STUDY</span></a><nav class="sidenav-main"><a href="index.html">개요</a><div class="navcat">메모리</div><a class="sub" href="part1-memory.html">메모리 & 수명</a><div class="navcat">코루틴</div><a class="sub" href="part2-coroutine.html">코루틴 · 동시성</a><a class="sub" href="part3-flow.html">Flow · 상태</a><a class="sub" href="part4-qa.html">Q&amp;A</a><a class="sub cur" href="deep.html">딥다이브</a><div class="navcat">Compose</div><a class="sub" href="part5-compose.html">Compose · 선언형 UI</a><a class="sub" href="compose-qa.html">Q&amp;A</a><a class="sub" href="deep-compose.html">딥다이브</a></nav><nav class="toc"><div class="toc-title">이 페이지</div><ol id="toc"></ol></nav></aside><div class="page"><header class="hero">
+<p class="eyebrow">Deep Dive · ★ 요청 주제</p>
+<h1>SharedFlow를 StateFlow처럼 쓰려면</h1>
+<p class="lede">"StateFlow처럼 동작하는 SharedFlow"를 직접 만들 수 있을까요? 옵션을 <strong>하나씩 켜가며</strong> StateFlow의 동작을 되살려보고, 끝에 가서 <strong>딱 하나 못 따라하는 것</strong>이 뭔지, 그래서 "그럼 SharedFlow는 언제 쓰나"까지 도달해볼게요.</p>
+<div class="ovr"><div class="ovr-top"><b>이해 진행률</b><span id="ovrcount">0 / 0 섹션</span></div><div class="bar"><i id="ovrbar"></i></div></div>
+</header>
+<div class="wrap">
+<main>
+
+<section id="sf-start" class="sec">
+  <div class="sec-head"><span class="num">01</span><h2>출발점 — StateFlow가 공짜로 주는 것</h2></div>
+  <p class="lead">먼저 우리가 흉내내려는 대상, <strong>StateFlow</strong>가 그냥 쓰면 알아서 해주는 것들을 또렷이 해둘게요. 이게 "흉내내기"의 체크리스트가 돼요.</p>
+  <ol style="font-size:14.5px;line-height:1.9;color:var(--muted);padding-left:20px">
+    <li><strong>항상 최신값 1개를 보관</strong> — 늦게 구독해도 현재값을 즉시 받음</li>
+    <li><strong>초기값 필수</strong> — 만들 때부터 값이 하나 있음(빈 상태가 없음)</li>
+    <li><strong>conflation</strong> — 소비가 느리면 중간값을 버리고 최신만 전달</li>
+    <li><strong>distinctUntilChanged</strong> — 같은 값이 연속이면 안 흘려보냄</li>
+    <li><strong><code class="inl">.value</code></strong> — 구독 없이도 <em>지금 값</em>을 동기적으로 읽기</li>
+  </ol>
+  <div class="recall"><b>되짚기.</b> StateFlow = "값을 보관하는 상태 홀더". 위 5가지가 전부 "값 하나를 항상 들고 있다"는 성질에서 나와요. SharedFlow엔 이 성질이 기본으로 <b>없어요</b> — 거기서 이야기가 시작돼요.</div>
+</section>
+
+<section id="sf-problem" class="sec">
+  <div class="sec-head"><span class="num">02</span><h2>문제 — SharedFlow는 맨몸이다</h2></div>
+  <p class="lead"><code class="inl">SharedFlow</code>는 본래 <strong>이벤트 방송용</strong>이에요. 값을 보관하지 않고, 발행하는 순간 그때 듣고 있는 구독자들에게만 뿌려요(라디오처럼). 늦게 켠 사람은 직전 방송을 못 듣죠.</p>
+  <pre class="snippet">val flow = MutableSharedFlow&lt;UiState&gt;()   <span class="cm">// 맨몸 — replay 0, 버퍼 0</span>
+flow.emit(A)        <span class="cm">// 지금 구독자 없으면 그냥 사라짐</span>
+<span class="cm">// 나중에 구독한 사람: A를 못 받음. flow.value 같은 것도 없음</span></pre>
+  <div class="why"><span class="wl">질문</span>그럼 이 맨몸 SharedFlow에 <strong>무엇을 켜야</strong> StateFlow처럼 "값을 들고 있는 상태"로 만들 수 있을까? 01번의 5가지를 하나씩 되살릴 수 있을까?</p></div>
+  <p class="bridge">옵션을 하나씩 켜보며 체크리스트가 채워지는 걸 눈으로 볼게요.</p>
+</section>
+
+<section id="sf-build" class="sec">
+  <div class="sec-head"><span class="num">03</span><h2>하나씩 켜기 — 체크리스트 채우기</h2></div>
+  <p class="lead">"다음 →"을 누를 때마다 옵션이 하나씩 붙어요. 왼쪽 초록 칸(되살린 것)이 차오르고, 오른쪽 빨강 칸(아직 못 한 것)이 줄어드는 걸 보세요.</p>
+  <div class="stepper" id="sf-step">
+    <div class="sbar"><button class="btn" data-a="prev">← 이전</button><button class="btn" data-a="next">다음 →</button><span class="scount" data-e="count"></span></div>
+    <pre class="code" data-e="code"></pre>
+    <div class="desc" data-e="desc"></div>
+    <div class="cols">
+      <div><div class="zlabel">되살린 StateFlow 특성</div><div class="zone" data-e="rec"></div></div>
+      <div><div class="zlabel">아직 못 따라한 것</div><div class="zone" data-e="miss"></div></div>
+    </div>
+  </div>
+</section>
+
+<section id="sf-value" class="sec">
+  <div class="sec-head"><span class="num">04</span><h2>딱 하나 못 따라하는 것 — <code class="inl">.value</code></h2></div>
+  <p class="lead">방출 동작(replay·conflation·distinct·초기값)은 다 흉내냈는데, <strong>마지막 하나가 끝내 안 돼요.</strong> 바로 <code class="inl">.value</code> — 구독하지 않고도 "지금 값이 뭐야?"를 <strong>동기적으로 즉시 읽는</strong> 것.</p>
+  <p>SharedFlow엔 "현재값"이라는 개념 자체가 없어요(replay 0이면 값이 없고, N이면 여럿이라 '하나'가 모호). 그래서 값을 알려면 <strong>구독해서 흘러오는 걸 받는 수밖에</strong> 없어요. 반면 StateFlow는 "항상 값 하나"를 보장하니 <code class="inl">.value</code>가 성립하죠.</p>
+  <div class="why"><span class="wl">그래서 핵심 한 줄</span>SharedFlow로 StateFlow의 <strong>방출 동작</strong>은 흉내낼 수 있어도, <strong>동기적 현재값 읽기(<code class="inl">.value</code>)</strong>는 흉내낼 수 없다. 이게 둘을 가르는 본질적 차이예요.</p></div>
+</section>
+
+<section id="sf-conclusion" class="sec">
+  <div class="sec-head"><span class="num">05</span><h2>결론 — StateFlow는 "이미 튜닝된 SharedFlow"</h2></div>
+  <p class="lead">사실 StateFlow는 개념적으로 <strong>"replay=1 + conflation + distinctUntilChanged + 초기값을 항상 켜둔 SharedFlow"</strong>예요. 우리가 3번에서 손으로 켠 게 정확히 그거고요.</p>
+  <div class="mm"><span class="ml">그래서 실용적 결론</span>StateFlow를 SharedFlow로 다시 만드는 건 <b>대부분 손해</b>예요 — 초기값·distinct를 직접 챙겨야 하고, 그렇게 고생해도 <b><code class="inl">.value</code>만 잃은 채</b> 똑같은 걸 손으로 재구현하는 셈이거든요. "상태"가 필요하면 그냥 StateFlow를 쓰면 돼요.</div>
+  <details class="reveal">
+    <summary><span class="qm">확인</span><span>그럼 SharedFlow로 StateFlow를 흉내내는 건 아무 의미가 없을까?</span><span class="hint">눌러서 확인</span></summary>
+    <div class="ans">"StateFlow를 대체"하려는 목적이라면 의미가 적어요. 하지만 흉내내는 <strong>과정</strong>은 둘의 관계를 이해하는 데 큰 의미가 있어요 — StateFlow가 왜 그렇게 동작하는지(replay·conflation·distinct·초기값)가 한눈에 보이거든요. 그리고 다음 섹션처럼 <strong>StateFlow의 기본 동작이 오히려 방해될 때</strong>, SharedFlow의 옵션을 골라 쓰는 판단이 바로 이 이해에서 나와요.</div>
+  </details>
+</section>
+
+<section id="sf-when" class="sec">
+  <div class="sec-head"><span class="num">06</span><h2>거꾸로 — 그럼 SharedFlow는 언제 쓰나</h2></div>
+  <p class="lead">더 실용적인 질문은 이거예요. StateFlow의 conflation·distinct·"값 보관"이 <strong>오히려 방해가 될 때</strong>가 있어요. 그때가 SharedFlow의 자리예요.</p>
+  <table class="tbl"><thead><tr><th>상황</th><th>StateFlow의 문제</th><th>SharedFlow 설정</th></tr></thead><tbody>
+  <tr><td>같은 값이라도 매번 트리거 (새로고침·"다시 시도" 클릭)</td><td>distinct·conflation이 "같은 값"을 삼켜서 두 번째가 안 먹힘</td><td>distinct 없음 — 그대로 방송</td></tr>
+  <tr><td>중간값을 하나도 놓치면 안 됨 (로그·결제 단계)</td><td>conflation이 중간값을 버림</td><td><code class="inl">onBufferOverflow=SUSPEND</code> + 버퍼</td></tr>
+  <tr><td>최근 N개를 새 구독자에게 재생</td><td>replay가 항상 1</td><td><code class="inl">replay = N</code></td></tr>
+  <tr><td>일회성 이벤트 (Toast·네비게이션)</td><td>값 보관 탓에 회전 시 이벤트가 다시 소비됨</td><td>replay 0 — 그 순간 듣는 사람만</td></tr>
+  </tbody></table>
+  <div class="why"><span class="wl">판단 기준</span><strong>"지속되는 상태"면 StateFlow, "흘려보내는 이벤트"면 SharedFlow.</strong> StateFlow가 못 하는 건 못 해서가 아니라 — 상태에 맞게 conflation·distinct·값보관을 <em>일부러 켜둔</em> 것이고, 이벤트엔 그게 방해라 SharedFlow를 쓰는 거예요.</p></div>
+</section>
+
+<section id="sf-recap" class="sec">
+  <div class="sec-head"><span class="num">07</span><h2>한 장으로 — 머릿속에 남길 그림</h2></div>
+  <ol style="font-size:14.5px;line-height:1.9;color:var(--muted);padding-left:20px">
+    <li>StateFlow = 값 하나를 항상 들고 있는 <strong>상태 홀더</strong> (최신값·초기값·conflation·distinct·<code class="inl">.value</code>).</li>
+    <li>SharedFlow = 값을 안 들고 그때 듣는 사람에게만 뿌리는 <strong>이벤트 방송</strong>.</li>
+    <li>SharedFlow에 <code class="inl">replay=1</code> + <code class="inl">DROP_OLDEST</code> + 초기값 + <code class="inl">distinctUntilChanged</code>를 켜면 <strong>방출 동작은 StateFlow와 사실상 동일</strong>.</li>
+    <li>단 <strong><code class="inl">.value</code>(동기적 현재값 읽기)만은 못 만든다</strong> — 둘을 가르는 본질.</li>
+    <li>그래서 StateFlow는 "이미 그렇게 튜닝된 SharedFlow". 상태엔 StateFlow, 이벤트엔 SharedFlow.</li>
+  </ol>
+  <div class="mm"><span class="ml">최종 멘탈 모델</span><b>StateFlow와 SharedFlow는 남남이 아니라, 같은 Hot Flow를 "상태용"과 "이벤트용"으로 다르게 튜닝한 형제다.</b> StateFlow는 SharedFlow에 "값 하나를 항상 들고 있어라"는 설정을 켜둔 특수 케이스 — 그래서 흉내는 되지만 <code class="inl">.value</code>만은 못 따라온다.</div>
+  <p class="bridge">관련 레퍼런스: <a class="ref" href="part3-flow.html#s20">→ 3부 02 Hot Flow(stateIn·WhileSubscribed)</a> <a class="ref" href="part4-qa.html#qa-state-vs-shared">→ Q&A StateFlow vs SharedFlow</a></p>
+</section>
+
+</main>
+</div>
+<footer>안드로이드 학습 정리 · 딥다이브 · 이해 완료 표시는 브라우저에 저장됩니다.</footer>
+
+<script>
+(function(){
+  function esc(s){return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");}
+  // 각 단계의 누적 코드(줄 배열)와 새로 추가된 줄(hl)
+  var STEPS=[
+    {code:["val flow = MutableSharedFlow<UiState>()"],hl:[0],
+     rec:[],
+     miss:["늦은 구독자: 직전 값 못 받음","초기값 없음","느린 구독자에 중간값 쌓임","같은 값도 그대로 흘림",".value (현재값 읽기) 없음"],
+     d:"맨몸의 SharedFlow. 값을 보관하지 않아 StateFlow의 5가지가 전부 비어 있어요. 여기서 하나씩 켜볼게요."},
+    {code:["val flow = MutableSharedFlow<UiState>(","    replay = 1",")"],hl:[1],
+     rec:["늦은 구독자도 최신값 1개 받음"],
+     miss:["초기값 없음","느린 구독자에 중간값 쌓임","같은 값도 그대로 흘림",".value 없음"],
+     d:"replay=1 — 새 구독자에게 최신 1개를 재생해줘요. StateFlow가 늦은 구독자에게도 현재값을 주던 그 동작이 돌아왔어요."},
+    {code:["val flow = MutableSharedFlow<UiState>(","    replay = 1,","    onBufferOverflow = DROP_OLDEST",")"],hl:[2],
+     rec:["늦은 구독자도 최신값 1개 받음","느린 구독자엔 최신만 (conflation)"],
+     miss:["초기값 없음","같은 값도 그대로 흘림",".value 없음"],
+     d:"onBufferOverflow=DROP_OLDEST — 소비가 느릴 때 밀린 값을 버리고 최신만 남겨요. StateFlow의 conflation을 흉내낸 거예요."},
+    {code:["val flow = MutableSharedFlow<UiState>(","    replay = 1,","    onBufferOverflow = DROP_OLDEST",")","flow.tryEmit(UiState())"],hl:[4],
+     rec:["늦은 구독자도 최신값 1개 받음","느린 구독자엔 최신만 (conflation)","초기값 보장"],
+     miss:["같은 값도 그대로 흘림",".value 없음"],
+     d:"SharedFlow엔 초기값 개념이 없으니 직접 한 번 emit해 채워요. 이제 '항상 값이 하나 있는' 상태가 됐어요."},
+    {code:["val flow = MutableSharedFlow<UiState>(","    replay = 1,","    onBufferOverflow = DROP_OLDEST",")","flow.tryEmit(UiState())","val ui = flow.distinctUntilChanged()"],hl:[5],
+     rec:["늦은 구독자도 최신값 1개 받음","느린 구독자엔 최신만 (conflation)","초기값 보장","같은 값 연속이면 거름"],
+     miss:[".value — 동기적 현재값 읽기"],
+     d:"StateFlow가 기본으로 하던 distinct를 직접 붙였어요. 여기까지 오면 방출 동작은 StateFlow와 거의 같아요."},
+    {code:["val flow = MutableSharedFlow<UiState>(","    replay = 1,","    onBufferOverflow = DROP_OLDEST",")","flow.tryEmit(UiState())","val ui = flow.distinctUntilChanged()"],hl:[],
+     rec:["늦은 구독자도 최신값 1개 받음","느린 구독자엔 최신만 (conflation)","초기값 보장","같은 값 연속이면 거름","방출 동작 = StateFlow와 사실상 동일"],
+     miss:[".value — 못 만듦 (구독으로만 값 획득)"],
+     d:"딱 하나, .value(지금 값을 즉시 읽기)만은 SharedFlow로 못 만들어요. 그래서 결론은 — StateFlow가 이미 '이렇게 튜닝된 SharedFlow'예요."}
+  ];
+  var root=document.getElementById('sf-step'); if(!root) return;
+  var el={}; root.querySelectorAll('[data-e]').forEach(function(n){el[n.getAttribute('data-e')]=n;});
+  var i=0;
+  function list(cls,arr,empty){
+    if(!arr.length) return '<div class="muted-empty">'+empty+'</div>';
+    return '<ul class="zlist '+cls+'">'+arr.map(function(x){return '<li>'+esc(x)+'</li>';}).join('')+'</ul>';
+  }
+  function draw(){
+    var s=STEPS[i];
+    el.code.innerHTML=s.code.map(function(ln,idx){
+      return '<div class="ln'+(s.hl.indexOf(idx)>-1?' on':'')+'">'+(esc(ln)||'&nbsp;')+'</div>';
+    }).join('');
+    el.desc.textContent=s.d;
+    el.count.textContent=(i+1)+' / '+STEPS.length;
+    el.rec.innerHTML=list('rec',s.rec,'아직 없음');
+    el.miss.innerHTML=list('miss',s.miss,'모두 해결!');
+    root.querySelector('[data-a=prev]').disabled=i===0;
+    root.querySelector('[data-a=next]').disabled=i===STEPS.length-1;
+  }
+  root.querySelector('[data-a=next]').addEventListener('click',function(){if(i<STEPS.length-1){i++;draw();}});
+  root.querySelector('[data-a=prev]').addEventListener('click',function(){if(i>0){i--;draw();}});
+  draw();
+})();
+</script>
+<script>window.PAGE_SECS=[
+{id:'sf-start',num:'01',t:'출발점 — StateFlow가 주는 것',g:'딥다이브 · SharedFlow'},
+{id:'sf-problem',num:'02',t:'문제 — SharedFlow는 맨몸'},
+{id:'sf-build',num:'03',t:'하나씩 켜기'},
+{id:'sf-value',num:'04',t:'.value의 한계'},
+{id:'sf-conclusion',num:'05',t:'결론 — 튜닝된 SharedFlow'},
+{id:'sf-when',num:'06',t:'언제 SharedFlow를 쓰나'},
+{id:'sf-recap',num:'07',t:'한 장으로 정리'}
+];window.DONE_KEY="android-study-deep-v1";window.HAS_FAQ=false;</script>
+<script src="app.js"></script>
+</div>
+</body>
+</html>

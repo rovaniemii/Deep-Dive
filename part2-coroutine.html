@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>코루틴 — 안드로이드 학습 정리</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<aside class="sidenav"><a class="brand" href="index.html">안드로이드 학습 정리<span>ANDROID STUDY</span></a><nav class="sidenav-main"><a href="index.html">개요</a><div class="navcat">메모리</div><a class="sub" href="part1-memory.html">메모리 & 수명</a><div class="navcat">코루틴</div><a class="sub cur" href="part2-coroutine.html">코루틴 · 동시성</a><a class="sub" href="part3-flow.html">Flow · 상태</a><a class="sub" href="part4-qa.html">Q&amp;A</a><a class="sub" href="deep.html">딥다이브</a><div class="navcat">Compose</div><a class="sub" href="part5-compose.html">Compose · 선언형 UI</a><a class="sub" href="compose-qa.html">Q&amp;A</a><a class="sub" href="deep-compose.html">딥다이브</a></nav><nav class="toc"><div class="toc-title">이 페이지</div><ol id="toc"></ol></nav></aside><div class="page"><header class="hero">
+<p class="eyebrow">Part 2 · Coroutines</p>
+<h1>코루틴 · 동시성</h1>
+<p class="lede">실행 자원·디스패처·Continuation·구조적 동시성·취소·예외, 그리고 Context·Scope·Job·빌더까지.</p>
+<div class="ovr"><div class="ovr-top"><b>이해 진행률</b><span id="ovrcount">0 / 0 섹션</span></div><div class="bar"><i id="ovrbar"></i></div></div>
+</header>
+<div class="wrap">
+<main>
+<section id="s11" class="sec">
+  <div class="sec-head"><span class="num">01</span><h2>실행 자원 — 코어·스레드·풀·스케줄러</h2></div>
+  <p class="lead">코어는 한 번에 스레드 하나를 진짜로 실행하는 엔진이에요. 그런데 스레드는 코어보다 훨씬 많아서, 운영체제의 <strong>스케줄러</strong>가 아주 짧은 시간 단위로 어떤 스레드를 돌릴지 번갈아 정해요. 이 교체가 <strong>컨텍스트 스위칭</strong>이고(상태 저장/복원 비용), 스레드가 너무 많으면 이 비용만 늘어 느려져요.</p>
+  <p><strong>스레드 풀</strong>은 그 비용을 줄이는 장치예요. 생성/소멸이 비싸니 미리 몇 개 만들어 두고, 작업이 오면 유휴 스레드에 맡기고 끝나면 풀로 돌려 재사용해요. 작업이 더 많으면 큐에서 대기하고요. 코틀린의 <code class="inl">Dispatchers.Default</code>·<code class="inl">Dispatchers.IO</code>가 바로 이런 풀이에요.</p>
+</section>
+
+<section id="s12" class="sec">
+  <div class="sec-head"><span class="num">02</span><h2>동시 실행 모델 — 동시성·병렬성·비동기</h2></div>
+  <p class="lead"><strong>동시성</strong>은 한 코어가 여러 작업을 번갈아 진행하는 "구조"예요(코어 1개로도 가능). <strong>병렬성</strong>은 코어가 여러 개라 같은 순간에 진짜로 실행하는 거고요.</p>
+  <div class="card-svg">
+    <svg viewBox="0 0 680 290" role="img" aria-label="동시성은 한 코어가 번갈아, 병렬성은 두 코어가 동시에">
+      <text class="th" x="60" y="50">동시성 (concurrency) · 한 코어가 번갈아</text>
+      <text class="ts" x="98" y="100" text-anchor="middle">Core 1</text>
+      <g class="c-purple"><rect x="140" y="74" width="80" height="36" rx="5" stroke-width="0.5"/><text class="th" x="180" y="97" text-anchor="middle">A</text></g>
+      <g class="c-teal"><rect x="220" y="74" width="80" height="36" rx="5" stroke-width="0.5"/><text class="th" x="260" y="97" text-anchor="middle">B</text></g>
+      <g class="c-purple"><rect x="300" y="74" width="80" height="36" rx="5" stroke-width="0.5"/><text class="th" x="340" y="97" text-anchor="middle">A</text></g>
+      <g class="c-teal"><rect x="380" y="74" width="80" height="36" rx="5" stroke-width="0.5"/><text class="th" x="420" y="97" text-anchor="middle">B</text></g>
+      <g class="c-purple"><rect x="460" y="74" width="80" height="36" rx="5" stroke-width="0.5"/><text class="th" x="500" y="97" text-anchor="middle">A</text></g>
+      <g class="c-teal"><rect x="540" y="74" width="80" height="36" rx="5" stroke-width="0.5"/><text class="th" x="580" y="97" text-anchor="middle">B</text></g>
+      <text class="th" x="60" y="172">병렬성 (parallelism) · 두 코어가 동시에</text>
+      <text class="ts" x="98" y="214" text-anchor="middle">Core 1</text>
+      <g class="c-purple"><rect x="140" y="192" width="480" height="36" rx="5" stroke-width="0.5"/><text class="th" x="380" y="215" text-anchor="middle">작업 A</text></g>
+      <text class="ts" x="98" y="258" text-anchor="middle">Core 2</text>
+      <g class="c-teal"><rect x="140" y="236" width="480" height="36" rx="5" stroke-width="0.5"/><text class="th" x="380" y="259" text-anchor="middle">작업 B</text></g>
+    </svg>
+  </div>
+  <p><strong>비동기</strong>는 또 다른 축, "기다리지 않느냐"예요. 응답을 기다리는 동안 스레드를 붙잡지 않고 풀어 다른 일을 하다 결과가 오면 이어서 처리해요. 그래서 스레드를 늘리지 않고도, 심지어 단일 스레드에서도 동시성을 만들어요. 코틀린 <code class="inl">suspend</code>가 정확히 이 방식이에요.</p>
+</section>
+
+<section id="s13" class="sec">
+  <div class="sec-head"><span class="num">03</span><h2>공유 상태 — race·원자성·동기화·CAS</h2></div>
+  <p class="lead">힙은 모든 스레드가 공유하죠. 그 <strong>공유 가변 상태</strong>에서 사고가 나요. <code class="inl">count++</code>는 사실 read → 증가 → write 3단계라, 두 스레드가 끼어들면 한 번의 증가가 사라져요(lost update). 눌러서 따라가 보세요.</p>
+
+  <div class="stepper" id="rc">
+    <div class="sbar"><button class="btn" data-a="prev">← 이전</button><button class="btn" data-a="next">다음 →</button><span class="scount" data-e="count"></span></div>
+    <div class="shared"><div class="sl">count (힙 · 두 스레드 공유)</div><div class="cval" data-e="cval">0</div></div>
+    <div class="desc" data-e="desc"></div>
+    <div class="cols">
+      <div class="tcard" data-e="tA"><div class="tn">Thread A</div><div class="tl">읽은 값</div><div class="tr" data-e="aR">—</div><div class="ta" data-e="aA">대기</div></div>
+      <div class="tcard" data-e="tB"><div class="tn">Thread B</div><div class="tl">읽은 값</div><div class="tr" data-e="bR">—</div><div class="ta" data-e="bA">대기</div></div>
+    </div>
+  </div>
+
+  <p><strong>원자성</strong>은 연산이 쪼개지지 않고 한 번에 끝나 중간 상태가 안 보이게 보장하는 성질이에요. 해결은 두 갈래예요. <strong>동기화(락/Mutex)</strong>는 한 번에 하나만 들어오게 잠가요(대기·데드락 비용; 코루틴에선 <code class="inl">Mutex.withLock</code>). <strong>CAS</strong>는 락 없이 "값이 내가 읽은 그대로면 교체, 아니면 실패 후 재시도"예요.</p>
+  <pre class="snippet">val counter = AtomicInteger(0)
+counter.incrementAndGet()          <span class="cm">// 내부적으로 CAS 루프 → 안전</span>
+val prev = counter.getAndUpdate { it + 1 }  <span class="cm">// 갱신하며 '이전 값' 반환</span></pre>
+  <p>실전에선 단순 카운터/플래그는 <code class="inl">AtomicInteger</code>, UI 상태는 <code class="inl">MutableStateFlow.update{}</code>(CAS 기반), 복잡한 임계 구역은 <code class="inl">Mutex</code>로 나눠 써요.</p>
+</section>
+
+<section id="s14" class="sec">
+  <div class="sec-head"><span class="num">04</span><h2>디스패처 — Main·Default·IO·immediate</h2></div>
+  <table class="tbl">
+    <thead><tr><th>Dispatcher</th><th>스레드 수</th><th>용도</th></tr></thead>
+    <tbody>
+      <tr><td>Main</td><td>단 하나 (UI)</td><td>UI 갱신·상태 관찰·가벼운 조율</td></tr>
+      <tr><td>Default</td><td>코어 수만큼</td><td>CPU 무거운 연산</td></tr>
+      <tr><td>IO</td><td>기본 64개</td><td>블로킹 IO (네트워크·디스크·DB)</td></tr>
+    </tbody>
+  </table>
+  <p><strong>개수가 왜 다른지가 핵심이에요.</strong> <strong>Main=1</strong>은 뷰가 스레드 안전하지 않아 UI를 한 스레드에서만 만지게 막은 것(안전이지 성능이 아님), <strong>Default=코어 수</strong>는 CPU 작업이 코어보다 스레드가 많아도 같이 돌 코어가 없어서, <strong>IO=64</strong>는 IO가 대부분 '기다림'이라 CPU를 안 쓰니 넉넉히 둬서 동시에 기다리게 하려는 거예요. 그래서 용도를 바꿔 쓰면 손해고요. <a class="ref" href="deep-dispatcher.html">→ 딥다이브: 왜 그 개수인가 (스레드 수 직접 바꿔보기)</a></p>
+  <p>실전에선 <code class="inl">Main</code>에서 코루틴을 시작하고, 무거운/블로킹 구간만 <code class="inl">withContext</code>로 잠깐 옮겼다가 돌아와요.</p>
+  <pre class="snippet">viewModelScope.launch {                       <span class="cm">// Main</span>
+    val data = withContext(Dispatchers.IO) { repo.fetch() }
+    _state.value = data                        <span class="cm">// 자동으로 다시 Main</span>
+}</pre>
+  <p><strong>단, Retrofit·Room은 <code class="inl">withContext(IO)</code>가 필요 없어요</strong> — 코루틴 친화적이라 실제 IO를 자기 전용 풀(OkHttp 등)로 알아서 옮기고 끝나면 코루틴을 깨우거든요(그냥 호출하면 되고, 감싸면 군더더기). 반대로 <strong>직접 짠 블로킹</strong>(옛 동기 API·큰 파일 읽기·무거운 디코딩)은 아무도 안 옮겨주니 <code class="inl">withContext(Dispatchers.IO)</code>(연산이면 <code class="inl">Default</code>)로 직접 빼야 해요. 그 내부 동작(05번 Continuation과 이어짐)은 딥다이브에서 단계로 풀었어요. <a class="ref" href="deep-retrofit.html">→ 딥다이브: Retrofit은 왜 스레드 변경이 필요 없나</a></p>
+  <p><strong>Main vs Main.immediate</strong>: <code class="inl">Main</code>은 항상 메인 큐에 post(순서 보장), <code class="inl">Main.immediate</code>는 이미 메인이면 큐를 건너뛰고 즉시 실행해요. <code class="inl">viewModelScope</code>·<code class="inl">lifecycleScope</code>의 기본이 immediate라, <code class="inl">init{}</code>에서 띄운 코루틴이 즉시·순서대로 실행돼요.</p>
+  <div class="card-svg">
+    <svg viewBox="0 0 680 210" role="img" aria-label="메인 스레드 메시지 큐와 Looper">
+      <defs><marker id="lp" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+      <text class="ts" x="40" y="78">메시지 큐 (앱 시작 때 1개 · 계속 유지)</text>
+      <rect x="40" y="90" width="380" height="70" rx="10" fill="none" stroke="var(--b)" stroke-width="0.5" stroke-dasharray="6 4"/>
+      <g class="c-gray"><rect x="52" y="103" width="78" height="44" rx="6" stroke-width="0.5"/><text class="ts" x="91" y="125" text-anchor="middle" dominant-baseline="central">onResume</text></g>
+      <g class="c-gray"><rect x="138" y="103" width="78" height="44" rx="6" stroke-width="0.5"/><text class="ts" x="177" y="125" text-anchor="middle" dominant-baseline="central">입력</text></g>
+      <g class="c-purple"><rect x="224" y="103" width="78" height="44" rx="6" stroke-width="0.5"/><text class="ts" x="263" y="125" text-anchor="middle" dominant-baseline="central">resume</text></g>
+      <g class="c-gray"><rect x="310" y="103" width="78" height="44" rx="6" stroke-width="0.5"/><text class="ts" x="349" y="125" text-anchor="middle" dominant-baseline="central">draw</text></g>
+      <text class="ts" x="438" y="116" text-anchor="middle">꺼냄</text>
+      <line x1="420" y1="125" x2="456" y2="125" class="arr" marker-end="url(#lp)" stroke="#888780"/>
+      <g class="c-blue"><rect x="460" y="80" width="180" height="90" rx="10" stroke-width="0.5"/><text class="th" x="550" y="118" text-anchor="middle">메인 스레드 (Looper)</text><text class="ts" x="550" y="140" text-anchor="middle">한 번에 하나씩 실행</text></g>
+    </svg>
+    <p class="cap">큐는 앱 시작 때 하나 생겨 계속 유지(액티비티마다 X). 메인 스레드가 FIFO로 하나씩 처리.</p>
+  </div>
+
+  <p><strong>Dispatchers.Unconfined</strong>도 있어요. 호출한 스레드에서 그대로 시작하고, 첫 중단 뒤 재개될 땐 그 작업을 깨운 스레드에서 이어져요(어디서 재개될지 예측이 어려움). 동작이 헷갈리기 쉬워 <strong>일반 앱 코드에선 거의 안 쓰고</strong> 테스트나 특수한 경우에만 써요. 정리하면 <code class="inl">Main</code>(UI), <code class="inl">IO</code>(네트워크·디스크·DB), <code class="inl">Default</code>(CPU 연산), <code class="inl">Unconfined</code>(현재 스레드·비추천) 네 가지예요.</p></section>
+
+<section id="s15" class="sec">
+  <div class="sec-head"><span class="num">05</span><h2>Continuation — 중단·재개</h2></div>
+  <p class="lead"><code class="inl">suspend</code> 함수는 상태 기계로 컴파일돼서, 중단을 넘어 살아남을 지역변수와 "다음 위치"를 <strong>Continuation 객체에 담아 힙에 저장</strong >해요. 스택의 실행 상태를 힙으로 들어 올리는 거예요. 그래서 스레드를 놓아줄 수 있어요. <a class="ref" href="deep-continuation.html">→ 딥다이브: 멈췄다 이어지는 과정을 한 단계씩</a></p>
+
+  <div class="stepper" id="ct">
+    <div class="sbar"><button class="btn" data-a="prev">← 이전</button><button class="btn" data-a="next">다음 →</button><span class="scount" data-e="count"></span></div>
+    <pre class="code" data-e="code"></pre>
+    <div class="desc" data-e="desc"></div>
+    <div class="cols">
+      <div><div class="zlabel">스레드 상태</div><div class="zone center" data-e="thread"></div></div>
+      <div><div class="zlabel">Continuation 객체 (힙)</div><div class="zone center" data-e="cont"></div></div>
+    </div>
+  </div>
+
+  <p><strong>1) Continuation 객체가 담는 것.</strong> 세 가지예요. ① <em>label</em> — 다음에 어디부터 실행할지(상태 기계의 현재 단계), ② <em>중단을 넘어 살아남아야 할 지역변수</em>들(필드로 저장), ③ <em>completion</em> — 끝나면 결과를 돌려줄 "호출한 쪽"의 Continuation 참조. 컴파일러는 <code class="inl">suspend</code> 함수에 숨은 <code class="inl">Continuation</code> 파라미터를 하나 더 붙이고(CPS 변환), 함수 본문을 label로 분기하는 상태 기계로 바꿔요.</p>
+  <pre class="snippet"><span class="cm">// 원래 코드</span>
+suspend fun loadUser(): User {
+    val token = auth()         <span class="cm">// 중단점 1</span>
+    val user  = api.get(token) <span class="cm">// 중단점 2</span>
+    return user
+}
+
+<span class="cm">// 컴파일러가 만드는 것 (개념적으로)</span>
+class LoadUserCont(val completion: Continuation) : Continuation {
+    var label = 0              <span class="cm">// ① 다음 실행 위치</span>
+    var token: String? = null  <span class="cm">// ② 살아남을 지역변수</span>
+    fun resumeWith(result) {   <span class="cm">// 재개되면 여기로 들어와 label로 분기</span>
+        when (label) {
+            0 -> { label = 1; auth(this) }            <span class="cm">// 중단 → COROUTINE_SUSPENDED 반환</span>
+            1 -> { token = result; label = 2; api.get(token, this) }
+            2 -> { completion.resumeWith(result) }    <span class="cm">// user를 호출한 쪽으로 반환</span>
+        }
+    }
+}</pre>
+  <p><strong>2) 어떻게 저장되고 연결되나.</strong> 이 객체는 힙에 만들어져요. 그리고 <code class="inl">loadUser()</code>가 또 다른 suspend 함수를 부르면 그쪽도 자기 Continuation을 만들고, <code class="inl">completion</code> 참조로 "누구에게 돌려줄지"가 사슬처럼 연결돼요. 가장 안쪽이 끝나면 그 Continuation이 바깥 Continuation의 <code class="inl">resumeWith</code>를 부르고, 그게 또 바깥을… 이렇게 거슬러 올라와요. 일반 함수의 콜 스택이 스택에 쌓이듯, suspend 함수는 <strong>Continuation 사슬이 힙에 쌓이는 것</strong> — 즉 힙에 올라간 콜 스택이에요.</p>
+  <p><strong>3) 어떻게 중단·재개되나.</strong> 실제로 중단해야 하는 지점에서 함수는 특수 표시값 <code class="inl">COROUTINE_SUSPENDED</code>를 반환해요. 그러면 스레드의 콜 스택이 풀리고 스레드는 풀로 돌아가 다른 일을 해요(스택의 상태는 이미 힙의 Continuation에 옮겨놨으니 잃을 게 없어요). 그동안 그 Continuation은 <strong>나중에 깨워줄 누군가가 참조로 쥐고</strong> 있어요 — OkHttp의 응답 콜백, <code class="inl">delay</code>의 타이머, 디스패처의 큐 같은 것들이요. 작업이 끝나면 그쪽이 <code class="inl">continuation.resumeWith(결과)</code>를 호출하고, 디스패처가 적절한 스레드(같은 Main일 수도, IO의 다른 스레드일 수도)를 골라 그 Continuation을 다시 실행해요. 그러면 <code class="inl">resumeWith</code>가 저장된 <code class="inl">label</code>로 분기해서, 필드에 넣어둔 지역변수를 복원하고 그 위치부터 이어가요.</p>
+  <p><strong>4) 그리고 GC.</strong> 중단된 코루틴이 안 사라지는 이유가 여기서 나와요. 위처럼 깨워줄 무언가(콜백·타이머·큐)나 부모 Job이 Continuation을 참조로 쥐고 있으면, GC root에서 도달 가능하니 힙에 그대로 남아요(그래서 일하는 동안엔 수거되지 않아요). 반대로 코루틴이 끝나거나 취소되면, 사슬의 안쪽 Continuation은 바깥을 resume한 뒤 더 이상 아무도 안 가리키게 되고, 깨워줄 작업도 사라져서 <strong>도달 불가 → GC 대상</strong>이 돼요. 5·6·7번 섹션이 한 점에서 만나는 셈이에요. Continuation은 상태를 힙에 들고(05), 부모 Job이 그 수명을 책임지며(06), 취소되면 참조가 끊겨 정리되는(07) 거죠.</p>
+  <p>비유하면 Continuation은 <strong>잠시 주차해 둘 수 있는 스택 프레임</strong>이에요. 일반 함수의 프레임은 스택에 박혀 스레드와 운명을 같이하지만, suspend 함수의 프레임은 힙의 객체로 떠서 스레드와 분리돼요. 그래서 스레드 하나가 코루틴 수천 개를 번갈아 태울 수 있고, 이게 코루틴이 스레드보다 훨씬 가벼운 진짜 이유예요.</p>
+</section>
+
+<section id="s16" class="sec">
+  <div class="sec-head"><span class="num">06</span><h2>구조적 동시성 — 스코프·Job</h2></div>
+  <p class="lead">코루틴은 스코프(Job 계층)에 부모-자식으로 묶여요. 부모는 자식이 다 끝날 때까지 안 끝나고, 부모가 취소되면 자식이 전부 취소돼요.</p>
+  <div class="card-svg">
+    <svg viewBox="0 0 680 260" role="img" aria-label="viewModelScope 부모 Job 아래 자식 코루틴들">
+      <defs><marker id="sc" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+      <g class="c-teal"><rect x="240" y="50" width="200" height="56" rx="8" stroke-width="0.5"/><text class="th" x="340" y="76" text-anchor="middle">viewModelScope</text><text class="ts" x="340" y="94" text-anchor="middle">부모 Job · 화면 수명</text></g>
+      <g class="c-purple"><rect x="90" y="160" width="200" height="56" rx="8" stroke-width="0.5"/><text class="th" x="190" y="186" text-anchor="middle">데이터 로드</text><text class="ts" x="190" y="204" text-anchor="middle">자식 코루틴</text></g>
+      <g class="c-purple"><rect x="390" y="160" width="200" height="56" rx="8" stroke-width="0.5"/><text class="th" x="490" y="186" text-anchor="middle">로그 전송</text><text class="ts" x="490" y="204" text-anchor="middle">자식 코루틴</text></g>
+      <line x1="320" y1="108" x2="200" y2="158" class="arr" marker-end="url(#sc)" stroke="#534AB7"/>
+      <line x1="360" y1="108" x2="480" y2="158" class="arr" marker-end="url(#sc)" stroke="#534AB7"/>
+    </svg>
+  </div>
+  <p>진짜 위험은 "사라지는 것"이 아니라 <strong>안 사라지는 것</strong>이에요. 일하는 코루틴은 이미 도달 가능해 GC 대상이 아닌데, 부모가 없으면(<code class="inl">GlobalScope</code>) 아무도 취소를 안 해서 화면이 죽어도 계속 돌아요(누수). 구조적 동시성은 "필요 없어지면 도달 불가로 만들어 정리되게" 하는 장치예요. 자식 실패가 형제까지 죽이면 곤란할 땐 <code class="inl">supervisorScope</code>로 격리하고요.</p>
+
+  <p>안드로이드의 <code class="inl">viewModelScope</code>가 바로 이 원리를 그대로 담은 스코프예요. 정체는 <code class="inl">CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)</code>이고, 두 조각이 각각 이유가 있어요.</p>
+  <p><strong>SupervisorJob인 이유.</strong> ViewModel에선 보통 서로 독립적인 작업 여러 개를 띄워요(목록 로드, 프로필 로드, 로그 전송 등). 일반 <code class="inl">Job</code>이면 그중 하나가 실패할 때 형제까지 다 취소돼버리는데, 화면의 다른 부분까지 같이 죽으면 곤란하죠. SupervisorJob은 실패를 자식 단위로 격리해서, 하나가 실패해도 나머지는 계속 살아요. 단 주의할 점은, 형제를 안 죽인다는 것이지 예외를 삼킨다는 게 아니에요. 그래서 처리(try/catch나 핸들러) 없이 던지면 <strong>그 예외 자체는 여전히 앱을 크래시</strong>시켜요. "supervisor니까 안전하겠지" 하고 예외 처리를 빼면 안 되는 이유예요(08번 섹션 참고).</p>
+  <p><strong>Dispatchers.Main.immediate인 이유.</strong> ViewModel이 다루는 일은 대부분 UI 상태를 갱신하는 거라, 기본 스레드가 UI 스레드인 게 자연스러워요. 그리고 <code class="inl">immediate</code>라서, 이미 메인 스레드인 곳(예: <code class="inl">init { }</code>)에서 코루틴을 띄우면 큐를 한 박자 건너뛰고 즉시·순서대로 실행돼요(04번 섹션의 그 immediate). 무거운 작업은 그 안에서 <code class="inl">withContext(Dispatchers.IO/Default)</code>로 잠깐 옮겼다 돌아오면 되고요.</p>
+  <p><strong>그리고 자동 취소.</strong> 핵심은 이 스코프의 Job이 <strong>ViewModel 수명에 묶여 있다</strong>는 거예요. <code class="inl">ViewModel.onCleared()</code>가 불릴 때 viewModelScope가 취소되고, 그러면 그 안에서 띄운 모든 코루틴이 (07번의 협력적 취소 방식으로) 함께 멈춰요. 그래서 일일이 해제하지 않아도 화면이 끝나면 알아서 정리돼요 — "필요 없어지면 줄을 끊어라"의 자동화죠. 참고로 회전 같은 설정 변경에는 ViewModel이 살아남으니 viewModelScope도 유지되고(코루틴이 안 끊김), <code class="inl">lifecycleScope</code>는 비슷하지만 Activity/Fragment 인스턴스에 묶여 있어 회전 때 함께 취소된다는 차이가 있어요.</p>
+
+  <p><strong>왜 구조적 동시성이 필요한가</strong>를 한 줄로 하면, <strong>자식 코루틴이 부모보다 오래 살아남아 예외가 누락되거나 자원이 새는 것을 막기 위해서</strong>예요. 모든 코루틴을 명확한 범위(스코프)에 부모-자식으로 묶으면, 부모가 끝나거나 취소될 때 자식도 함께 정리되고 예외도 계층을 따라 부모로 모여요. <code class="inl">GlobalScope</code>가 위험한 건 이 범위 밖으로 빠져나가 아무도 책임지지 않기 때문이고요.</p></section>
+
+<section id="s17" class="sec">
+  <div class="sec-head"><span class="num">07</span><h2>협력적 취소</h2></div>
+  <p class="lead">취소는 강제 종료가 아니라 <strong>협력적</strong>이에요. <code class="inl">cancel()</code>은 플래그(<code class="inl">isActive=false</code>)만 세우고, 실제 멈춤은 suspend 지점에서 <code class="inl">CancellationException</code>으로 일어나요. 그래서 suspend 지점 없는 무거운 루프는 취소를 무시해요.</p>
+  <div class="card-svg">
+    <svg viewBox="0 0 680 240" role="img" aria-label="협력적 취소: suspend/체크가 있어야 멈춤">
+      <text class="ts" x="360" y="34" text-anchor="middle">cancel() 신호</text>
+      <line x1="360" y1="44" x2="360" y2="216" stroke="#C2410C" stroke-width="0.5" stroke-dasharray="5 4"/>
+      <text class="ts" x="44" y="77" dominant-baseline="central">코루틴 A</text>
+      <g class="c-teal"><rect x="120" y="58" width="280" height="38" rx="6" stroke-width="0.5"/><text class="ts" x="260" y="77" text-anchor="middle" dominant-baseline="central">suspend 사용</text></g>
+      <text class="ts" x="412" y="77" dominant-baseline="central">취소 직후 멈춤</text>
+      <text class="ts" x="44" y="133" dominant-baseline="central">코루틴 B</text>
+      <g class="c-coral"><rect x="120" y="114" width="500" height="38" rx="6" stroke-width="0.5"/><text class="ts" x="370" y="133" text-anchor="middle" dominant-baseline="central">무거운 루프 · 체크 없음 → 취소 무시</text></g>
+      <text class="ts" x="44" y="189" dominant-baseline="central">코루틴 C</text>
+      <g class="c-teal"><rect x="120" y="170" width="280" height="38" rx="6" stroke-width="0.5"/><text class="ts" x="260" y="189" text-anchor="middle" dominant-baseline="central">루프 + isActive 체크</text></g>
+      <text class="ts" x="412" y="189" dominant-baseline="central">체크 지점에서 멈춤</text>
+    </svg>
+  </div>
+  <p>무거운 루프를 취소 가능하게 만들려면 <code class="inl">while(isActive)</code>(플래그 보고 우아하게 종료), <code class="inl">ensureActive()</code>(즉시 예외), <code class="inl">yield()</code>(취소 체크 + 다른 코루틴에 양보) 중 하나를 넣어요. 함정 둘: <code class="inl">CancellationException</code>을 <code class="inl">catch(Exception)</code>으로 삼키면 취소가 깨지니 다시 던지고, <code class="inl">finally</code>에서 suspend 정리가 필요하면 <code class="inl">withContext(NonCancellable)</code>로 감싸요.</p>
+</section>
+
+<section id="s18" class="sec">
+  <div class="sec-head"><span class="num">08</span><h2>코루틴 예외 처리</h2></div>
+  <p class="lead"><code class="inl">launch</code>는 예외를 즉시 부모로 전파하고, <code class="inl">async</code>는 Deferred에 담아뒀다 <code class="inl">await()</code>에서 다시 던져요. 그래서 <code class="inl">try{ launch{} }catch</code>로는 자식 예외를 못 잡아요 — try/catch는 코루틴 안에 넣어야 해요.</p>
+  <div class="card-svg">
+    <svg viewBox="0 0 680 260" role="img" aria-label="coroutineScope는 형제까지 취소, supervisorScope는 격리">
+      <defs><marker id="ex" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+      <line x1="340" y1="40" x2="340" y2="240" stroke="var(--b)" stroke-width="0.5" stroke-dasharray="6 4"/>
+      <text class="th" x="180" y="54" text-anchor="middle">coroutineScope · 일반 Job</text>
+      <g class="c-gray"><rect x="100" y="72" width="160" height="48" rx="8" stroke-width="0.5"/><text class="th" x="180" y="90" text-anchor="middle">부모</text><text class="ts" x="180" y="108" text-anchor="middle">취소됨</text></g>
+      <g class="c-gray"><rect x="50" y="158" width="120" height="48" rx="8" stroke-width="0.5"/><text class="th" x="110" y="176" text-anchor="middle">자식 A</text><text class="ts" x="110" y="194" text-anchor="middle">취소됨</text></g>
+      <g class="c-red"><rect x="180" y="158" width="120" height="48" rx="8" stroke-width="0.5"/><text class="th" x="240" y="176" text-anchor="middle">자식 B</text><text class="ts" x="240" y="194" text-anchor="middle">실패</text></g>
+      <line x1="160" y1="120" x2="118" y2="156" class="arr" marker-end="url(#ex)" stroke="#888780"/>
+      <line x1="200" y1="120" x2="232" y2="156" class="arr" marker-end="url(#ex)" stroke="#888780"/>
+      <text class="ts" x="180" y="232" text-anchor="middle">한 자식 실패 → 부모·형제 모두 취소</text>
+      <text class="th" x="500" y="54" text-anchor="middle">supervisorScope</text>
+      <g class="c-teal"><rect x="420" y="72" width="160" height="48" rx="8" stroke-width="0.5"/><text class="th" x="500" y="90" text-anchor="middle">부모</text><text class="ts" x="500" y="108" text-anchor="middle">생존</text></g>
+      <g class="c-teal"><rect x="370" y="158" width="120" height="48" rx="8" stroke-width="0.5"/><text class="th" x="430" y="176" text-anchor="middle">자식 A</text><text class="ts" x="430" y="194" text-anchor="middle">생존</text></g>
+      <g class="c-red"><rect x="500" y="158" width="120" height="48" rx="8" stroke-width="0.5"/><text class="th" x="560" y="176" text-anchor="middle">자식 B</text><text class="ts" x="560" y="194" text-anchor="middle">실패</text></g>
+      <line x1="480" y1="120" x2="438" y2="156" class="arr" marker-end="url(#ex)" stroke="#888780"/>
+      <line x1="520" y1="120" x2="552" y2="156" class="arr" marker-end="url(#ex)" stroke="#888780"/>
+      <text class="ts" x="500" y="232" text-anchor="middle">한 자식 실패 → 그 자식만, 형제는 생존</text>
+    </svg>
+  </div>
+  <p><code class="inl">CoroutineExceptionHandler</code>는 최상위 <code class="inl">launch</code>의 잡히지 않은 예외만 받는 최후의 그물이에요(<code class="inl">async</code>·<code class="inl">CancellationException</code> 제외, 복구용 아닌 로깅용). <code class="inl">supervisorScope</code>와 짝지으면 자식마다 동작해요. 안드로이드 포인트: <code class="inl">viewModelScope</code>는 기본이 supervisor라 형제는 살아도, 그 예외 자체는 처리 안 하면 크래시해요.</p>
+  <pre class="snippet">val handler = CoroutineExceptionHandler { _, e -> log(e) }
+viewModelScope.launch {
+    supervisorScope {
+        launch(handler) { riskyA() }   <span class="cm">// A 실패해도</span>
+        launch(handler) { riskyB() }   <span class="cm">// B는 계속, 각자 handler가 받음</span>
+    }
+}</pre>
+
+  <p><strong>runCatching</strong>은 <code class="inl">try/catch</code>를 함수형으로 표현한 코틀린 유틸이에요. 성공이면 결과, 실패면 예외를 담은 <code class="inl">Result</code>를 돌려줘서 흐름을 깔끔하게 분기할 수 있어요. 다만 <code class="inl">runCatching</code>은 <code class="inl">Throwable</code>을 다 잡아서 <code class="inl">CancellationException</code>까지 삼킬 수 있으니, 코루틴 안에서는 취소가 깨지지 않게 주의해야 해요.</p>
+  <pre class="snippet">runCatching { repo.fetch() }
+    .onSuccess { _state.value = UiState.Success(it) }
+    .onFailure { e -&gt;
+        if (e is CancellationException) throw e   <span class="cm">// 취소는 반드시 다시 던지기</span>
+        _state.value = UiState.Error(e.message)
+    }</pre>
+  <p>그래서 결과를 <strong>sealed class</strong>로 모델링하는 패턴을 많이 써요. 네트워크 상태를 <code class="inl">Loading</code>·<code class="inl">Success</code>·<code class="inl">Error</code>로 명확히 나누면 UI는 상태별로 분기만 하면 돼요.</p>
+  <pre class="snippet">sealed interface UiState {
+    data object Loading : UiState
+    data class Success(val data: Data) : UiState
+    data class Error(val message: String?) : UiState
+}</pre>
+  <p><strong>suspend 함수에서 예외를 다룰 때</strong> 핵심 주의 세 가지예요. ① <code class="inl">CancellationException</code>은 정상적인 취소 신호라 절대 삼키지 말고, <code class="inl">catch</code>로 잡았다면 반드시 다시 <code class="inl">throw</code>할 것. ② 예외는 스코프 단위로 전파되니 실질적 처리는 <code class="inl">launch</code>/<code class="inl">async</code> 내부에서 직접 할 것. ③ 그냥 무시(삼킴)하면 버그·상태 불일치로 이어지니 로깅·사용자 피드백을 꼭 남길 것.</p>
+  <p><strong>예외 후 다음 요청을 막으려면</strong>, 실패 시 상태를 <code class="inl">Error</code>로 전환하고 <code class="inl">retryEnabled = false</code> 같은 플래그로 흐름을 차단해요. 연속 실패로 인한 서버 부하나 사용자 혼란을 줄일 수 있어요.</p></section>
+
+<section id="cx-context" class="sec">
+  <div class="sec-head"><span class="num">09</span><h2>CoroutineContext</h2></div>
+  <p class="lead">코루틴의 실행 환경을 담는 key-value 컨테이너예요. Dispatcher, Job, 이름(<code class="inl">CoroutineName</code>), 예외 핸들러(<code class="inl">CoroutineExceptionHandler</code>) 같은 "요소(Element)"들의 묶음이고, 각 요소는 고유한 Key를 가져요.</p>
+  <p><code class="inl">launch</code>·<code class="inl">async</code>·<code class="inl">withContext</code>에 넘기는 게 전부 이 CoroutineContext예요. 요소들은 <code class="inl">+</code>로 합치고, 같은 Key면 뒤가 앞을 덮어써요.</p>
+  <pre class="snippet">scope.launch(Dispatchers.IO + CoroutineName("load") + handler) {
+    <span class="cm">// 이 코루틴은 IO 스레드 + 이름 + 예외 핸들러 환경에서 실행</span>
+}</pre>
+  <p>자식 코루틴은 부모의 context를 <strong>상속</strong>하고 일부만 덮어써요. 그래서 <code class="inl">withContext(Dispatchers.IO)</code>는 "현재 환경에서 Dispatcher만 IO로 바꾼" context를 만드는 거예요. 어떤 스레드에서·어떤 Job 아래·어떤 핸들러로 도는지를 한데 묶어 제어하는 게 CoroutineContext의 역할이에요.</p></section>
+
+<section id="cx-scope" class="sec">
+  <div class="sec-head"><span class="num">10</span><h2>CoroutineScope</h2></div>
+  <p class="lead">코루틴을 시작하고 그 수명을 관리하는 컨테이너예요. 내부에 CoroutineContext(특히 <code class="inl">Job</code>)를 갖고, "이 스코프의 Job 아래에서 코루틴을 띄운다"는 의미예요.</p>
+  <p><code class="inl">scope.launch { }</code>로 띄운 코루틴은 스코프의 context를 상속한 자식이 되고, 스코프(의 Job)를 취소하면 그 안의 코루틴이 전부 함께 취소돼요. 이게 구조적 동시성의 출발점이에요.</p>
+  <pre class="snippet">val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+scope.launch { ... }
+scope.cancel()   <span class="cm">// 안의 모든 코루틴 취소 (안 하면 누수)</span></pre>
+  <p>안드로이드에선 직접 만들기보다 수명에 묶인 스코프를 써요. <code class="inl">viewModelScope</code>는 ViewModel이 clear될 때 자동 취소(설정 변경엔 생존), <code class="inl">lifecycleScope</code>는 Activity/Fragment 생명주기를 따라 취소(회전 시 함께 취소)돼요. UI 상태/데이터는 <code class="inl">viewModelScope</code>, 화면 한정 이벤트는 <code class="inl">lifecycleScope</code>가 잘 맞아요.</p></section>
+
+<section id="cx-job" class="sec">
+  <div class="sec-head"><span class="num">11</span><h2>Job</h2></div>
+  <p class="lead"><code class="inl">Job</code>은 코루틴의 생명주기 핸들이에요. <code class="inl">launch</code>가 <code class="inl">Job</code>을, <code class="inl">async</code>가 그 하위 타입 <code class="inl">Deferred</code>를 돌려줘요. New → Active → Completing → Completed, 취소 시 Cancelling → Cancelled 상태를 거쳐요.</p>
+  <p><code class="inl">cancel()</code>로 취소, <code class="inl">join()</code>으로 끝날 때까지 대기, <code class="inl">isActive</code>·<code class="inl">isCancelled</code>·<code class="inl">isCompleted</code>로 상태를 봐요. 부모 Job이 자식 Job들을 들고 있어서, 부모를 취소하면 자식도 모두 취소되는 트리가 만들어져요 — 구조적 동시성의 뼈대예요.</p>
+  <pre class="snippet">val job = scope.launch { work() }
+job.cancel()    <span class="cm">// 이 코루틴 + 하위 코루틴 모두 취소</span>
+job.join()      <span class="cm">// 끝날 때까지 대기</span></pre></section>
+
+<section id="cx-superv" class="sec">
+  <div class="sec-head"><span class="num">12</span><h2>SupervisorJob</h2></div>
+  <p class="lead">자식 하나가 실패해도 부모와 형제에게 영향을 주지 않는 Job이에요. 일반 <code class="inl">Job</code>은 자식 실패 → 부모 취소 → 형제까지 취소로 번지지만, <code class="inl">SupervisorJob</code>은 그 실패 전파를 막아 자식들이 독립적으로 살아요.</p>
+  <p>주의할 건, 막는 건 <strong>"실패의 전파"이지 취소 자체가 아니에요.</strong> 부모를 취소하면 자식은 여전히 함께 취소돼요(취소는 위→아래 단방향). 또 형제는 살아도 실패한 자식의 예외는 남으니, 각 자식에서 처리하지 않으면 크래시할 수 있어요. <code class="inl">viewModelScope</code>가 바로 이 <code class="inl">SupervisorJob</code>을 써요. 스코프 빌더로는 <code class="inl">supervisorScope { }</code>가 같은 역할이에요.</p>
+  <pre class="snippet">val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+scope.launch { riskyA() }   <span class="cm">// A가 실패해도</span>
+scope.launch { riskyB() }   <span class="cm">// B는 계속 — 단, 각자 예외 처리는 필요</span></pre></section>
+
+<section id="cx-builder" class="sec">
+  <div class="sec-head"><span class="num">13</span><h2>Coroutine Builder — launch · async · runBlocking</h2></div>
+  <p class="lead">코루틴을 시작하는 진입점 함수예요. 목적에 따라 골라 써요.</p>
+  <table class="tbl"><thead><tr><th>빌더</th><th>반환</th><th>쓰임</th></tr></thead><tbody>
+  <tr><td>launch</td><td>Job</td><td>결과가 필요 없는 작업(fire-and-forget). 예외 즉시 전파.</td></tr>
+  <tr><td>async</td><td>Deferred&lt;T&gt;</td><td>결과가 필요한 작업. <code class="inl">await()</code>로 값/예외를 꺼냄.</td></tr>
+  <tr><td>runBlocking</td><td>T</td><td>현재 스레드를 막고 코루틴이 끝날 때까지 대기. main()·테스트용.</td></tr>
+  </tbody></table>
+  <pre class="snippet">scope.launch { save() }                       <span class="cm">// 결과 X</span>
+val user = scope.async { api.get() }.await()  <span class="cm">// 결과 O</span>
+runBlocking { test() }                        <span class="cm">// 동기 대기 (앱 Main에선 금지 — ANR)</span></pre>
+  <p><code class="inl">runBlocking</code>은 스레드를 진짜로 막으니 UI(Main) 코드에선 절대 쓰면 안 돼요(ANR). 그리고 <code class="inl">withContext</code>는 새 코루틴을 시작하는 빌더가 아니라 <strong>컨텍스트(스레드)를 잠깐 바꿔 실행하고 결과를 돌려주는</strong> 전환 함수라, 빌더와 구분해서 기억하면 좋아요.</p></section>
+
+<section id="s21" class="sec">
+  <div class="sec-head"><span class="num">◆</span><h2>코루틴 핵심 노트 (요약)</h2></div>
+  <p class="lead">앞 섹션들의 개념을 <strong>코루틴 · Continuation · suspend · 병렬 호출</strong> 네 갈래로 압축한 노트예요. 정의부터 동작 원리까지 한 번에 짚어둘게요.</p>
+
+  <p><strong>코루틴</strong>은 스레드 위에서 돌되 스레드와 1:1로 묶이지 않는, 중단·재개가 가능한 작업 단위예요. "스레드보다 효율적"인 이유는 두 가지예요. 중단될 때 스레드를 붙잡지 않아 <strong>적은 스레드로 많은 동시 작업</strong>을 태울 수 있고, 코루틴 하나가 OS 자원이 아니라 <strong>객체 하나</strong>라 가볍기 때문이에요. <code class="inl">launch</code>·<code class="inl">async</code>로 시작하고, <code class="inl">viewModelScope</code> 같은 스코프에 묶어 수명까지 안전하게 관리해요.</p>
+
+  <p><strong>Continuation</strong>은 중단된 코루틴의 상태를 담는 객체예요. <code class="inl">suspend</code> 함수가 중단되면 스레드를 반환하고, 스레드가 떠나면 스택 프레임도 사라지죠. 그래서 사라지기 전에 살아남을 것(지역변수·다음 위치·완료 참조)을 Continuation에 담아 힙으로 옮겨 보관해요.</p>
+
+  <p>한 문장으로 정리하면 <strong>Continuation = 힙으로 이사한 스택 프레임</strong>이에요. 스택 프레임을 안 만드는 게 아니라, 스레드를 반환하면서 사라질 그 프레임의 내용을 힙 객체로 들어 올려 두는 거예요. 재개 진입점은 <code class="inl">resume()</code>의 실제 형태인 <code class="inl">resumeWith(Result)</code>이고, 한 코루틴의 여러 중단점은 보통 같은 Continuation 인스턴스의 <code class="inl">label</code>만 갱신해 재사용해요.</p>
+
+  <p><strong><code class="inl">suspend</code>는 "중단될 수 있다"는 표시일 뿐, 그 자체가 논블로킹을 만들지는 않아요.</strong> <code class="inl">suspend</code>를 붙였다고 마법처럼 스레드를 안 막는 게 아니에요. 논블로킹은 함수 안에서 실제로 중단 지점을 쓰거나(<code class="inl">delay</code>, 다른 suspend 호출), 무거운 일을 알맞은 디스패처로 옮길 때 비로소 생겨요.</p>
+  <pre class="snippet">suspend fun bad() {
+    Thread.sleep(3000)   <span class="cm">// suspend 함수지만 스레드를 그대로 막음 (논블로킹 아님!)</span>
+}
+suspend fun good() {
+    delay(3000)          <span class="cm">// 진짜 중단 — 스레드를 풀어줌</span>
+}</pre>
+  <p><code class="inl">delay</code>는 중단 지점이라 스레드를 놓아주지만, <code class="inl">Thread.sleep</code>은 스레드를 붙잡고 자버려요. 키워드는 둘 다 똑같이 허용하니, <strong>실제 논블로킹은 안의 내용이 만든다</strong>고 기억하면 돼요.</p>
+
+  <p><strong>여러 suspend 함수를 병렬로 부를 땐 <code class="inl">async</code>로 동시에 띄우고 <code class="inl">await()</code>로 결과를 모아요.</strong> 독립적인 작업(예: 두 네트워크 요청)에 쓰면 전체 응답 시간이 병렬로 줄어요.</p>
+  <pre class="snippet">coroutineScope {
+    val a = async { api1() }   <span class="cm">// 이 줄에서 api1() 이미 시작</span>
+    val b = async { api2() }   <span class="cm">// 이 줄에서 api2() 이미 시작 — 둘이 동시에 돎</span>
+    combine(a.await(), b.await())  <span class="cm">// await는 "기다려 결과 꺼내기"일 뿐</span>
+}</pre>
+  <p><code class="inl">async</code>는 <code class="inl">Deferred</code>를 즉시 돌려주고 작업은 바로 출발해요. <code class="inl">await()</code>는 시작 신호가 아니라 <strong>이미 도는 작업의 결과를 기다려 꺼내는</strong> 것이라, <code class="inl">a.await()</code>를 먼저 써도 병렬성이 안 깨져요(여러 개면 <code class="inl">awaitAll(a, b)</code>도 깔끔). 그리고 <code class="inl">coroutineScope</code>는 일반 Job이라 하나가 실패하면 형제도 취소하고 예외를 올려요. 하나 실패해도 나머지를 살리려면 <code class="inl">supervisorScope</code>를 쓰고요.</p>
+
+  <p>더 깊이 보려면: <a class="ref" href="#s14">→ 04 디스패처</a> <a class="ref" href="#s15">→ 05 Continuation</a> <a class="ref" href="#s16">→ 06 구조적 동시성</a> <a class="ref" href="#s18">→ 08 예외 처리</a></p>
+</section>
+
+<section id="faq" class="sec">
+<div class="sec-head"><span class="num">✦</span><h2>헷갈렸던 점 다시 정리</h2></div>
+<p class="faq-intro">공부하며 다시 물어봤던 부분들이에요. 오해가 풀리는 지점을 빠르게 다시 짚기 좋아요.</p>
+<div class="faq-item">
+    <div class="q"><span class="qm">Q1</span><span><code class="inl">init { }</code>에서 띄운 코루틴이 Main이 아니라 뭔가 다르게 불리던데?</span></div>
+    <div class="a"><code class="inl">viewModelScope</code>·<code class="inl">lifecycleScope</code>의 기본은 <strong>Dispatchers.Main.immediate</strong>예요. 이미 메인 스레드인 <code class="inl">init</code>에선 큐를 건너뛰고 즉시·순서대로 실행돼서 plain Main과 달라 보인 거예요. <a class="ref" href="#s14">→ 04</a></div>
+  </div>
+
+  <div class="faq-item">
+    <div class="q"><span class="qm">Q2</span><span>Main은 스레드가 하나인데, 왜 <code class="inl">Main.immediate</code>가 따로 있어?</span></div>
+    <div class="a">디스패처는 스레드가 아니라 <strong>"그 스레드에 일을 어떻게 배달할지" 정책</strong>이에요. 같은 메인 스레드, 다른 정책 — Main은 항상 큐에 post(순서 보장), immediate는 이미 메인이면 즉시 실행(최적화). <a class="ref" href="#s14">→ 04</a></div>
+  </div>
+
+  <div class="faq-item">
+    <div class="q"><span class="qm">Q3</span><span>큐는 액티비티에 진입할 때 생기는 거야?</span></div>
+    <div class="a">아니에요. 메인 Looper의 메시지 큐는 <strong>앱(프로세스) 시작 때 딱 하나</strong> 생겨 계속 유지되고, 모든 액티비티가 공유해요. 라이프사이클 콜백·입력·draw·코루틴 resume이 다 이 한 큐에 줄 서고, dispatch는 거기에 일감을 더하는 것. <a class="ref" href="#s14">→ 04</a></div>
+  </div>
+
+  <div class="faq-item">
+    <div class="q"><span class="qm">Q4</span><span>코루틴은 그냥 힙에 떠다니는 거야?</span></div>
+    <div class="a">막연히 떠다니는 게 아니라 <strong>Continuation 객체에 담겨 힙에 또렷이</strong> 있어요. 닻이 둘이에요 — Continuation(상태가 어디 있나)과 Job/스코프(수명을 누가 책임지나). <a class="ref" href="#s15">→ 05</a></div>
+  </div>
+
+  <div class="faq-item">
+    <div class="q"><span class="qm">Q5</span><span>그럼 Continuation에 진입 루트를 만들어줘야 고아 코루틴이 안 생겨서 구조적 동시성이 중요한 거야?</span></div>
+    <div class="a"><strong>인과가 반대예요.</strong> 일하는 코루틴은 깨워줄 작업·부모 Job이 이미 참조해서 도달 가능(안 사라짐). 구조적 동시성은 "살리는" 게 아니라 <strong>필요 없어질 때 끊어서 GC되게</strong> 하는 장치예요. 진짜 위험은 안 사라지는 것(<code class="inl">GlobalScope</code> 누수). <a class="ref" href="#s16">→ 06</a></div>
+  </div>
+
+  <div class="faq-item">
+    <div class="q"><span class="qm">Q6</span><span>Continuation은 하나야? root는 <code class="inl">viewModelScope</code>야?</span></div>
+    <div class="a">Continuation은 <strong>suspend 함수 호출마다 생겨 completion 사슬로 연결</strong>돼요(여러 개 = 힙에 올라간 콜 스택). 그리고 <code class="inl">viewModelScope</code>는 root 자체가 아니라, root에서 참조로 도달 가능한 <strong>"수명 소유자"</strong>예요. <a class="ref" href="#s15">→ 05</a> <a class="ref" href="#s16">→ 06</a></div>
+  </div>
+
+  <div class="faq-item">
+    <div class="q"><span class="qm">Q7</span><span>구조적 동시성이 취소를 협력적으로 만드는 거야?</span></div>
+    <div class="a">둘은 짝이지만 달라요. <strong>협력적 취소</strong>는 코루틴 엔진의 성질(suspend 지점에서 스스로 멈춤). <strong>구조적 동시성</strong>은 그 취소를 부모→자식 트리로 전파하는 체계. 신호 전파 vs 멈추는 방식. <a class="ref" href="#s17">→ 07</a></div>
+  </div>
+
+  <div class="faq-item">
+    <div class="q"><span class="qm">Q8</span><span>Retrofit·Room은 왜 <code class="inl">withContext(IO)</code>로 안 감싸도 돼?</span></div>
+    <div class="a">두 라이브러리가 코루틴 친화적이라 <strong>실제 IO를 자기 전용 풀로 옮기고 끝나면 resume</strong>해줘요(Retrofit=OkHttp enqueue, Room=쿼리 executor). 직접 감싸면 중복이에요. 단, 직접 짠 블로킹 코드(옛 동기 API·큰 파일 읽기 등)는 직접 <code class="inl">withContext</code>로 빼야 해요. <a class="ref" href="#s14">→ 04</a></div>
+  </div>
+
+  <div class="faq-item">
+    <div class="q"><span class="qm">Q9</span><span>SharedFlow엔 왜 <code class="inl">.value</code>가 없어? conflation은 뭐야?</span></div>
+    <div class="a"><code class="inl">.value</code>는 <strong>"현재값 하나" 보장의 산물</strong>이에요. SharedFlow는 replay 0이면 값이 없고 N이면 여럿이라 그 보장이 없어 <code class="inl">.value</code>가 성립 안 해요. <strong>conflation</strong>은 생산이 소비보다 빠를 때 중간값을 버리고 최신만 전달하는 것(UI에 적합). <a class="ref" href="part3-flow.html#s20">→ Hot Flow</a></div>
+  </div>
+</section>
+
+</main>
+</div>
+<footer>안드로이드 학습 정리 · 이해 완료 표시는 브라우저에 저장됩니다.</footer>
+<script>window.PAGE_SECS=[{id:'s11',num:'01',t:'실행 자원',g:'핵심 메커니즘'},{id:'s12',num:'02',t:'동시 실행 모델'},{id:'s13',num:'03',t:'공유 상태'},{id:'s14',num:'04',t:'디스패처'},{id:'s15',num:'05',t:'Continuation'},{id:'s16',num:'06',t:'구조적 동시성'},{id:'s17',num:'07',t:'협력적 취소'},{id:'s18',num:'08',t:'코루틴 예외 처리'},{id:'cx-context',num:'09',t:'CoroutineContext',g:'구성 요소 · 빌더'},{id:'cx-scope',num:'10',t:'CoroutineScope'},{id:'cx-job',num:'11',t:'Job'},{id:'cx-superv',num:'12',t:'SupervisorJob'},{id:'cx-builder',num:'13',t:'Coroutine Builder'},{id:'s21',num:'◆',t:'코루틴 핵심 노트',g:'요약'}];window.DONE_KEY="android-study-done-v1";window.HAS_FAQ=true;</script>
+<script src="app.js"></script>
+</div>
+</body>
+</html>

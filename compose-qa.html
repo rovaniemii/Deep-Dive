@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Compose 핵심 Q&amp;A — 안드로이드 학습 정리</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<aside class="sidenav"><a class="brand" href="index.html">안드로이드 학습 정리<span>ANDROID STUDY</span></a><nav class="sidenav-main"><a href="index.html">개요</a><div class="navcat">메모리</div><a class="sub" href="part1-memory.html">메모리 & 수명</a><div class="navcat">코루틴</div><a class="sub" href="part2-coroutine.html">코루틴 · 동시성</a><a class="sub" href="part3-flow.html">Flow · 상태</a><a class="sub" href="part4-qa.html">Q&amp;A</a><a class="sub" href="deep.html">딥다이브</a><div class="navcat">Compose</div><a class="sub" href="part5-compose.html">Compose · 선언형 UI</a><a class="sub cur" href="compose-qa.html">Q&amp;A</a><a class="sub" href="deep-compose.html">딥다이브</a></nav><nav class="toc"><div class="toc-title">이 페이지</div><ol id="toc"></ol></nav></aside><div class="page">
+<header class="hero">
+<p class="eyebrow">Compose · Q&amp;A</p>
+<h1>Compose 핵심 Q&amp;A</h1>
+<p class="lede">선언형·UDF·Stateful/Stateless부터 그려지는 순서·리컴포지션·상태(remember)·Effect API·@Stable까지 — 질문에 바로 답하는 형태로 압축했어요. 더 깊은 설명은 각 카드의 <span style="font-family:var(--mono);font-size:11px;color:var(--teal-900);background:var(--teal-50);border-radius:5px;padding:1px 6px">→ 링크</span>로 5부 본문·Compose 딥다이브에 이어져요.</p>
+<div class="ovr"><div class="ovr-top"><b>이해 진행률</b><span id="ovrcount">0 / 0 섹션</span></div><div class="bar"><i id="ovrbar"></i></div></div>
+</header>
+<div class="wrap">
+<main>
+
+<!-- ===== 선언형 기초 ===== -->
+<section id="cq-declarative" class="sec">
+  <div class="sec-head"><span class="num">01</span><h2>선언형 UI란?</h2></div>
+  <p class="def"><strong>한 줄 →</strong> 상태에 따라 UI가 <strong>자동으로 갱신</strong>되는 UI예요. "어떻게 바꿀지"를 명령하지 않고 "이 상태면 화면은 이렇다"만 선언해요.</p>
+  <p class="def">기존 XML/View는 <strong>명령형</strong> — 위젯을 객체로 만들고 <code class="inl">setText()</code> 같은 setter로 직접 바꿔서, 상태가 늘면 추적이 어렵고 버그가 늘어요. Compose는 상태가 바뀌면 <strong>그 상태를 읽는 부분만</strong> 다시 그려요(리컴포지션). <a class="ref" href="part5-compose.html#cp-declarative">→ 5부 선언형 UI</a></p>
+</section>
+
+<section id="cq-layer" class="sec">
+  <div class="sec-head"><span class="num">02</span><h2>Compose는 왜 레이어로 나뉘나?</h2></div>
+  <p class="def"><strong>이유 →</strong> <strong>필요한 기능만 골라 쓰고</strong>(관심사 분리), 낮은 층만으로도 커스텀 가능하게(확장성) 하려고요.</p>
+  <dl class="deflist">
+    <dt>Compiler</dt><dd><code class="inl">@Composable</code>을 이해해 컴포지션 트리 생성</dd>
+    <dt>Runtime</dt><dd>선언형 핵심(상태·리컴포지션 엔진)</dd>
+    <dt>UI·Foundation</dt><dd><code class="inl">LazyColumn</code>·제스처 등 디자인 중립 빌딩블록</dd>
+    <dt>Material</dt><dd>Material 컴포넌트(Button·Scaffold)</dd>
+  </dl>
+  <p class="def"><a class="ref" href="part5-compose.html#cp-layer">→ 5부 아키텍처 레이어링</a></p>
+</section>
+
+<section id="cq-function" class="sec">
+  <div class="sec-head"><span class="num">03</span><h2>왜 Composable은 함수 기반인가?</h2></div>
+  <p class="def"><strong>이유 →</strong> UI를 <strong>"상태를 받아 그리는 함수"</strong>(UI = f(state))로 보면, 객체의 복잡한 상태 관리 없이 <strong>데이터 변경만으로 UI가 자동 갱신</strong>돼 단순·예측 가능해져요. XML은 위젯을 객체로 만들어 getter/setter로 조작해 추적이 어려웠죠. <a class="ref" href="part5-compose.html#cp-function">→ 5부 함수 기반</a></p>
+</section>
+
+<section id="cq-udf" class="sec">
+  <div class="sec-head"><span class="num">04</span><h2>단방향 데이터 흐름(UDF)이란?</h2></div>
+  <p class="def"><strong>정의 →</strong> <strong>상태는 아래로(state down), 이벤트는 위로(event up)</strong> 흐르는 구조예요. 상위가 상태를 소유하고 내려주며, 하위는 입력을 이벤트로 올려보내요.</p>
+  <p class="def"><strong>왜 →</strong> 상태의 출처가 하나(단일 진실 공급원)라 <strong>예측 가능한 리컴포지션</strong>이 보장돼요. 양방향이면 "누가 바꿨는지" 추적이 안 돼 UI가 꼬여요. <a class="ref" href="deep-state-hoisting.html#sh-udf">→ 딥다이브: UDF</a></p>
+</section>
+
+<section id="cq-stateful" class="sec">
+  <div class="sec-head"><span class="num">05</span><h2>Stateful vs Stateless?</h2></div>
+  <p class="def"><strong>차이 →</strong> <strong>Stateful</strong>은 상태를 내부에 직접 소유, <strong>Stateless</strong>는 상태를 외부에서 받아(<code class="inl">value</code>+<code class="inl">onValueChange</code>) UI만 그려요.</p>
+  <p class="def">Stateless가 <strong>재사용성·테스트 용이성</strong>이 높아요(상태에 안 묶임). 그래서 상태는 위로 끌어올리고(상태 호스팅) 말단은 Stateless로 둬요. <a class="ref" href="deep-state-hoisting.html">→ 딥다이브: Stateful→Stateless→호스팅→UDF</a></p>
+</section>
+
+<!-- ===== 렌더링 · 생명주기 · 상태 ===== -->
+<section id="cq-phases" class="sec">
+  <div class="sec-head"><span class="num">06</span><h2>Compose가 그려지는 순서는?</h2></div>
+  <p class="def"><strong>3단계 →</strong> ① <strong>컴포지션</strong>(무엇을 그릴지) → ② <strong>레이아웃</strong>(크기·위치 측정·배치) → ③ <strong>드로우</strong>(화면에 칠하기).</p>
+  <p class="def"><strong>왜 나누나 →</strong> 바뀐 만큼만 다시 하려고요. 색만 바뀌면 드로우만, 크기만 바뀌면 레이아웃부터 — 전체를 다시 계산하지 않아요. <a class="ref" href="part5-compose.html#cp-phases">→ 5부 그려지는 순서(스텝퍼)</a></p>
+</section>
+
+<section id="cq-lifecycle" class="sec">
+  <div class="sec-head"><span class="num">07</span><h2>Composable 생명주기는?</h2></div>
+  <p class="def">세 시점 — <strong>컴포지션 진입</strong>(처음 트리에 들어옴) → <strong>리컴포지션</strong>(읽는 상태가 바뀌면 그 컴포저블만 다시 실행) → <strong>이탈</strong>(트리에서 제거, <code class="inl">DisposableEffect</code> 정리). <a class="ref" href="part5-compose.html#cp-lifecycle">→ 5부 생명주기</a></p>
+</section>
+
+<section id="cq-recompose" class="sec">
+  <div class="sec-head"><span class="num">08</span><h2>리컴포지션이란? (낙관적·skipping)</h2></div>
+  <p class="def"><strong>정의 →</strong> 상태가 바뀐 부분의 UI만 다시 그리는 것. <strong>낙관적</strong>이라 일단 예약하고 자주 일어날 수 있어, <strong>입력이 같으면 건너뛰는(skipping)</strong> 최적화로 보완해요.</p>
+  <div class="fix"><span class="ft">주의 · 참조 함정</span><code class="inl">data class</code> 안의 값을 <strong>제자리에서 수정하고 참조는 그대로</strong>면, Compose가 "안 바뀜"으로 보고 <strong>리컴포지션을 건너뛰어 누락</strong>될 수 있어요. <code class="inl">copy()</code>로 새 인스턴스를 만들어 갱신하세요. <a class="ref" href="deep-stability.html">→ 딥다이브: 건너뛸까/다시 그릴까</a></div>
+</section>
+
+<section id="cq-hoisting" class="sec">
+  <div class="sec-head"><span class="num">09</span><h2>상태 호스팅 / 상태 홀더란?</h2></div>
+  <p class="def"><strong>상태 호스팅 →</strong> 상태를 <strong>상위로 끌어올려</strong> 관리하는 구조. 데이터 흐름이 명확해지고 말단 컴포저블이 Stateless가 돼 재사용·테스트가 쉬워져요.</p>
+  <p class="def"><strong>상태 홀더 →</strong> 복잡한 UI 로직·여러 상태를 분리한 클래스(<code class="inl">LazyListState</code>·<code class="inl">rememberNavController()</code>, 화면 범위 넘으면 <code class="inl">ViewModel</code>). <a class="ref" href="deep-state-hoisting.html#sh-where">→ 딥다이브: 어디까지 올릴까</a></p>
+</section>
+
+<section id="cq-remember" class="sec">
+  <div class="sec-head"><span class="num">10</span><h2>remember vs rememberSaveable?</h2></div>
+  <p class="def"><strong>차이 →</strong> <code class="inl">remember</code>는 <strong>컴포지션 동안만</strong> 값을 기억(회전하면 사라짐), <code class="inl">rememberSaveable</code>은 <code class="inl">Bundle</code>에 저장해 <strong>회전·프로세스 재시작까지</strong> 복원해요(기본 타입·<code class="inl">Parcelable</code>만).</p>
+  <p class="def">큰 데이터·로직은 <code class="inl">ViewModel</code>, 꼭 살릴 작은 핵심은 <code class="inl">SavedStateHandle</code>. <a class="ref" href="deep-remember.html">→ 딥다이브: 무엇이 어디까지 살아남나</a></p>
+</section>
+
+<section id="cq-mutablestate" class="sec">
+  <div class="sec-head"><span class="num">11</span><h2>mutableStateOf · Snapshot 시스템?</h2></div>
+  <p class="def"><strong>mutableStateOf →</strong> 값을 <strong>관찰 가능한 상태</strong>로 만드는 함수. 바뀌면 그 값을 읽던 컴포저블만 리컴포지션돼요.</p>
+  <p class="def"><strong>Snapshot 시스템 →</strong> "누가 어떤 상태를 읽는지"를 기록해두고, 그 상태가 바뀌면 <strong>읽던 컴포저블만</strong> 골라 재구성 예약해요. 그래서 필요한 부분만 다시 그릴 수 있어요. <a class="ref" href="part5-compose.html#cp-mutablestate">→ 5부 mutableStateOf·Snapshot</a></p>
+</section>
+
+<section id="cq-collect" class="sec">
+  <div class="sec-head"><span class="num">12</span><h2>collectAsState vs collectAsStateWithLifecycle?</h2></div>
+  <p class="def"><strong>차이 →</strong> <code class="inl">collectAsState()</code>는 컴포지션되면 바로 수집(생명주기 무시), <code class="inl">collectAsStateWithLifecycle()</code>는 <code class="inl">STARTED</code> 이상일 때만 수집해 화면이 안 보이면 멈춰요(자원 절약).</p>
+  <p class="def">최적 조합은 ViewModel <code class="inl">stateIn(WhileSubscribed)</code> + UI <code class="inl">collectAsStateWithLifecycle()</code>. <a class="ref" href="part3-flow.html#fl-lifecycle">→ 3부 Lifecycle 안전 수집</a> <a class="ref" href="part5-compose.html#cp-collect">→ 5부 collect</a></p>
+</section>
+
+<!-- ===== Effect · 성능 ===== -->
+<section id="cq-effect" class="sec">
+  <div class="sec-head"><span class="num">13</span><h2>Effect API로 부수 효과를 어떻게 다루나?</h2></div>
+  <p class="def"><strong>왜 →</strong> 컴포저블 본문은 리컴포지션마다 다시 실행돼서, 네트워크·로그·리스너 같은 외부 작업을 본문에 두면 중복 실행돼요. 그래서 <strong>생명주기에 맞춘 Effect API</strong>로 보내요.</p>
+  <dl class="deflist">
+    <dt>LaunchedEffect</dt><dd>key 기반 코루틴, 이탈 시 자동 취소</dd>
+    <dt>DisposableEffect</dt><dd>등록 + <code class="inl">onDispose</code> 해제</dd>
+    <dt>SideEffect</dt><dd><strong>매 성공 리컴포지션마다</strong> 외부에 반영(한 번 X)</dd>
+    <dt>rememberCoroutineScope</dt><dd>클릭 등 이벤트에서 수동 코루틴</dd>
+  </dl>
+  <p class="def"><a class="ref" href="deep-effect.html">→ 딥다이브: 부수 효과를 안전하게</a></p>
+</section>
+
+<section id="cq-stable" class="sec">
+  <div class="sec-head"><span class="num">14</span><h2>@Stable · @Immutable, 안정적 타입이란?</h2></div>
+  <p class="def"><strong>정의 →</strong> <strong>값이 바뀌었는지 확실히 알 수 있는 타입</strong>이에요. Compose는 <code class="inl">equals</code>로 건너뛸지 판단하는데, 그 판단을 믿을 수 있어야 안전하게 skip해요.</p>
+  <p class="def"><code class="inl">@Stable</code>(값 같으면 생략 OK 힌트)·<code class="inl">@Immutable</code>(모든 프로퍼티 불변)로 알려줘요. <code class="inl">List</code> 필드 data class는 기본 Unstable. <a class="ref" href="deep-stability.html#st-stable">→ 딥다이브: 안정성</a></p>
+</section>
+
+<section id="cq-derived" class="sec">
+  <div class="sec-head"><span class="num">15</span><h2>derivedStateOf는 언제 쓰나?</h2></div>
+  <p class="def"><strong>한 줄 →</strong> 기존 상태로부터 <strong>계산된 파생 값</strong>을 만들고, <strong>결과가 실제로 바뀔 때만</strong> 리컴포지션하게 해요(자주 바뀌는 입력 → 가끔 바뀌는 출력). 스크롤 위치 → "맨 위인가?"가 대표 예시. <a class="ref" href="deep-stability.html#st-derived">→ 딥다이브: derivedStateOf</a></p>
+</section>
+
+<section id="cq-list" class="sec">
+  <div class="sec-head"><span class="num">16</span><h2>LazyColumn vs RecyclerView · key · contentType?</h2></div>
+  <p class="def"><strong>차이 →</strong> RecyclerView는 명령형(ViewHolder 수동 재사용·DiffUtil), LazyColumn은 선언형(상태 바뀌면 필요한 슬롯만 자동 재구성).</p>
+  <p class="def"><strong>key</strong>는 항목을 데이터로 식별해 위치가 바뀌어도 상태·스크롤 유지, <strong>contentType</strong>은 UI 구조가 다른 항목을 다른 슬롯으로 분리해 잘못된 재사용을 막아요. <a class="ref" href="part5-compose.html#cp-list">→ 5부 LazyColumn·Slot·key·contentType</a></p>
+</section>
+
+</main>
+</div>
+</div>
+<footer>안드로이드 학습 정리 · 이해 완료 표시는 브라우저에 저장됩니다.</footer>
+<script>window.PAGE_SECS=[
+{id:'cq-declarative',num:'01',t:'선언형 UI',g:'선언형 기초'},
+{id:'cq-layer',num:'02',t:'아키텍처 레이어링'},
+{id:'cq-function',num:'03',t:'왜 함수 기반'},
+{id:'cq-udf',num:'04',t:'UDF'},
+{id:'cq-stateful',num:'05',t:'Stateful vs Stateless'},
+{id:'cq-phases',num:'06',t:'그려지는 순서',g:'렌더링·상태'},
+{id:'cq-lifecycle',num:'07',t:'생명주기'},
+{id:'cq-recompose',num:'08',t:'리컴포지션'},
+{id:'cq-hoisting',num:'09',t:'상태 호스팅·홀더'},
+{id:'cq-remember',num:'10',t:'remember·rememberSaveable'},
+{id:'cq-mutablestate',num:'11',t:'mutableStateOf·Snapshot'},
+{id:'cq-collect',num:'12',t:'collectAsState(WithLifecycle)'},
+{id:'cq-effect',num:'13',t:'Effect API',g:'Effect·성능'},
+{id:'cq-stable',num:'14',t:'@Stable·@Immutable'},
+{id:'cq-derived',num:'15',t:'derivedStateOf'},
+{id:'cq-list',num:'16',t:'LazyColumn·key·contentType'}
+];window.DONE_KEY="android-study-done-v1";window.HAS_FAQ=false;</script>
+<script src="app.js"></script>
+</body>
+</html>

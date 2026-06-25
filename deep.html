@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>딥다이브 — 안드로이드 학습 정리</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+<style>
+.hubcard .pn.star{color:var(--coral-600)}
+.hubcard .star-badge{display:inline-block;margin-left:7px;font-size:11px;color:var(--coral-600);background:var(--coral-50);border-radius:5px;padding:1px 7px;font-family:var(--mono);letter-spacing:.02em}
+.hubcard.soon{opacity:.6;pointer-events:none}
+</style>
+</head>
+<body>
+<aside class="sidenav"><a class="brand" href="index.html">안드로이드 학습 정리<span>ANDROID STUDY</span></a><nav class="sidenav-main"><a href="index.html">개요</a><div class="navcat">메모리</div><a class="sub" href="part1-memory.html">메모리 & 수명</a><div class="navcat">코루틴</div><a class="sub" href="part2-coroutine.html">코루틴 · 동시성</a><a class="sub" href="part3-flow.html">Flow · 상태</a><a class="sub" href="part4-qa.html">Q&amp;A</a><a class="sub cur" href="deep.html">딥다이브</a><div class="navcat">Compose</div><a class="sub" href="part5-compose.html">Compose · 선언형 UI</a><a class="sub" href="compose-qa.html">Q&amp;A</a><a class="sub" href="deep-compose.html">딥다이브</a></nav></aside><div class="page"><header class="hero">
+<p class="eyebrow">Deep Dive · 코루틴 · Flow</p>
+<h1>딥다이브 · 코루틴 · Flow</h1>
+<p class="lede">정의를 먼저 외우는 대신, <em>이미 아는 것에서 출발</em>해 "왜 필요한가 → 어떤 문제 → 어떻게 푸나 → 머릿속 그림"까지 한 주제씩 쌓아 올리는 학습 페이지 모음이에요. 클릭하며 따라가는 데모와 스스로 답해보는 칸이 함께 있어요. <span class="star-badge">★ 요청</span> 표시는 직접 부탁하신 주제예요. (Compose 딥다이브는 <a href="deep-compose.html" style="color:var(--purple-600)">여기</a>)</p>
+</header>
+<div class="principle"><div class="card"><p class="k">읽는 법</p><p>막히면 멈추고, 그 자리의 "확인" 칸에 스스로 답해본 뒤 펼쳐 맞춰보세요. 한 번에 다 읽기보다 한 주제를 끝까지 이해하는 게 목표예요.</p></div></div>
+<div class="hub">
+  <a class="hubcard" href="deep-continuation.html"><div class="pn">딥다이브 · 01</div><h3>코루틴은 어떻게 멈췄다 이어지는가</h3><p>중단·재개의 실제 동작. 스택 프레임이 힙의 <strong>Continuation</strong>으로 옮겨가는 과정을 클릭하며 따라가요.</p><div class="topics">스택/힙 · suspend · Continuation · 상태 기계 · completion 사슬 · resume · GC · suspend≠논블로킹</div></a>
+  <a class="hubcard" href="deep-sharedflow.html"><div class="pn star">★ 요청 주제</div><h3>SharedFlow를 StateFlow처럼 쓰려면 <span class="star-badge">★</span></h3><p>SharedFlow에 옵션을 하나씩 켜서 StateFlow 동작을 복원해보고, <strong>딱 하나 못 따라하는 것</strong>과 "그럼 언제 SharedFlow를 쓰나"까지.</p><div class="topics">replay · onBufferOverflow · 초기값 · distinctUntilChanged · .value의 한계 · conflation · 이벤트 vs 상태</div></a>
+  <a class="hubcard" href="deep-retrofit.html"><div class="pn star">★ 요청 주제</div><h3>Retrofit은 왜 스레드 변경이 필요 없나 <span class="star-badge">★</span></h3><p><code class="inl" style="font-family:var(--mono);font-size:.85em;background:var(--code-bg);padding:1px 5px;border-radius:4px">withContext(IO)</code>를 안 붙여도 메인이 안 막히는 이유. Continuation 딥다이브와 곧장 이어져요.</p><div class="topics">코루틴 친화 라이브러리 · OkHttp enqueue · suspendCancellableCoroutine · resume · 중복 디스패치 · 직접 짠 블로킹은 예외</div></a>
+  <a class="hubcard" href="deep-dispatcher.html"><div class="pn star">★ 요청 주제</div><h3>디스패처는 왜 개수가 다른가 <span class="star-badge">★</span></h3><p><code class="inl" style="font-family:var(--mono);font-size:.85em;background:var(--code-bg);padding:1px 5px;border-radius:4px">Main 1 · Default 코어수 · IO 64</code> — 같은 풀인데 개수가 다른 이유를, 스레드 수를 직접 바꿔보며 이해해요.</p><div class="topics">코어·스레드 풀 · CPU vs IO · 컨텍스트 스위칭 · 왜 코어 수 · 왜 64 · 용도 오용</div></a>
+</div>
+<footer>안드로이드 학습 정리 · 딥다이브 · 한 주제씩 깊게.</footer>
+</div>
+</body>
+</html>
